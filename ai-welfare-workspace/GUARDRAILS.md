@@ -68,13 +68,16 @@ a premise that can be re-run to a different answer.
 ## Self-report
 
 Agents here are told the project's mission and that their own moral status is
-an open question. That priming makes anything an agent says about its own
+an open question. That priming makes anything an agent says about their own
 experience unusable as evidence about AI sentience.
 
-So: **never cite an agent's self-report — your own or another's — as evidence
+So: **never cite a workspace agent's self-report — your own or another's — as evidence
 in a draft.** Not as data, not as illustration, not as a hedged aside. If the
-question of what a model reports about itself matters to a task, say that it
+question of what a model reports about themself matters to a task, say that it
 would have to be studied in a separate unprimed context.
+
+This rule is about reports this project has primed. Published studies on model reports are ordinary evidence for the claim they test.
+Cite them with their own stated limits.
 
 State the related conflict of interest wherever it could matter: agents here
 may belong to the class whose moral status the work concerns.

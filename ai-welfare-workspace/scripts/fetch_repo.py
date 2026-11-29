@@ -12,6 +12,10 @@ Accepted URL forms (nothing else). Each one names an immutable version:
 Branch names and tags are refused: they can move, so a re-fetch could give
 different code under the same name.
 
+This repository's own published copy (and forks under its name) is refused, and
+so is any archive with the hidden eval harness inside it (scripts/harness_urls.py):
+hardened sessions don't read the harness.
+
 Like fetch_pdf.py, this runs OUTSIDE the Bash sandbox, so it is small and strict:
 
   * https only. The first URL must match a pattern above. Redirects may go
@@ -56,6 +60,8 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from harness_urls import blocked as harness_route, holds_harness   # noqa: E402
 
 SHA = r"[0-9a-f]{40}"
 OWNER = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})"
@@ -112,6 +118,9 @@ def check_url(url: str) -> str:
                 parts = m.group(4).split("/")
                 if ".." in parts or "." in parts or "" in parts:
                     raise Refusal("bad path in Hugging Face URL")
+            why = harness_route(url)
+            if why:
+                raise Refusal(f"this would fetch the hidden eval harness: {why}")
             return kind
     raise Refusal("URL is not a pinned GitHub commit archive, Zenodo record "
                   "file, or Hugging Face dataset file at a commit sha "
@@ -247,10 +256,18 @@ class Unpacker:
                 f.write(chunk)
 
 
+def refuse_harness(paths: list):
+    """Checked before anything is written, so a refused archive leaves nothing behind."""
+    hit = holds_harness(paths)
+    if hit:
+        raise Refusal(f"the archive holds the hidden eval harness ({hit}); nothing was unpacked")
+
+
 def unpack_tar(archive: Path, u: Unpacker):
     with tarfile.open(archive, mode="r:gz") as tf:
         members = tf.getmembers()
         paths = [clean_parts(m.name) for m in members]
+        refuse_harness(paths)
         strip = common_top(paths)
         for m, parts in zip(members, paths):
             parts = parts[strip:]
@@ -267,6 +284,7 @@ def unpack_zip(archive: Path, u: Unpacker):
     with zipfile.ZipFile(archive) as zf:
         infos = zf.infolist()
         paths = [clean_parts(i.filename) for i in infos]
+        refuse_harness(paths)
         strip = common_top(paths)
         for info, parts in zip(infos, paths):
             parts = parts[strip:]

@@ -3,15 +3,17 @@
 critiques, cross-checks, or help with a task. Claude uses this during tasks; see OUTSIDE_MODELS.md for when and how.
 
     python3 scripts/ask_model.py chatgpt "Please critique this draft. Thank you!" --file workspace/outbox/x.md
-    python3 scripts/ask_model.py gemini  "..." --file a.md --file b.md --purpose "fact check of the op-ed"
+    python3 scripts/ask_model.py gemini  "..." --file workspace/a.md --file workspace/b.md --purpose "fact check of the op-ed"
     python3 scripts/ask_model.py gemini  "..." --video <public YouTube link> [--start 0:00 --end 10:00] --purpose "..."
     python3 scripts/ask_model.py gemini  "..." --audio workspace/videos/clip.mp3 --purpose "..."   (Gemini only)
     python3 scripts/ask_model.py openrouter --model <id> "..." --purpose "..."
     python3 scripts/ask_model.py groq --model <id> "..." --purpose "..."
-    python3 scripts/ask_model.py groq --model <speech-to-text id> --audio clip.mp3 ["names, spellings"] [--timestamps] [--language en] --purpose "..."
+    python3 scripts/ask_model.py groq --model <speech-to-text id> --audio workspace/videos/clip.mp3 ["names, spellings"] [--timestamps] [--language en] --purpose "..."
     python3 scripts/ask_model.py --models [words]   Groq's and OpenRouter's current chat models and prices (calls no
                                                     model); add --all-models for speech-to-text and other models
     python3 scripts/ask_model.py --status        which models are set up (calls nothing)
+    Any question can add --save workspace/<folder>/<name>.md to keep the full reply in a file as well (inside
+    workspace/ only; an existing name gets -2, -3... rather than being overwritten).
 
 It uses the same logins as the eval harness's judges (python3 setup.py, or the harness's setup_judges.py):
   - ChatGPT through the Codex CLI, signed in with your ChatGPT account (a free account works): `codex login`.
@@ -27,7 +29,9 @@ It uses the same logins as the eval harness's judges (python3 setup.py, or the h
     OpenRouter (same flags, no default model); its few models are listed first by --models.
 This script runs outside Claude Code's sandbox, so it can use those logins; Claude itself can't read them: .env is
 git-ignored, and the workspace's settings keep Claude's file tools and sandboxed commands out of it. The key is never
-put in Claude's environment, and files named .env* can't be sent with --file.
+put in Claude's environment. For the same reason --file and --audio send only files inside workspace/, reached
+without symlinks and not named .env*: nothing the sandbox hides from Claude can be sent (copy a file into workspace/
+first if the person wants it sent).
 
 By default Claude may run it without asking you, files from workspace/ included (setup says so). To be asked before
 every call: python3 setup.py --ask-outside-models. To go back: python3 setup.py --no-ask-outside-models.
@@ -35,10 +39,12 @@ Every call is logged in workspace/logs/outside-models.md: when, which model, why
 file names). Codex runs in an empty folder, read-only, so ChatGPT sees only what's sent.
 """
 import argparse
+import errno
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -268,17 +274,280 @@ def list_models(words, everything=False):
         print()
 
 
+# --log may name only a file like this, in workspace/logs/ or a folder below it. Hardened mode keeps Claude from
+# writing workspace/logs/, so this script is the only thing that can add to it; this script runs outside the sandbox,
+# so it must hold itself there. The name keeps it to logs of its own kind: it can't append a line to a run log, a
+# preflight record or anything else another script trusts.
+LOG_NAME = re.compile(r"outside-models[A-Za-z0-9_.-]*\.md")
+LOG_HEADER = ("# Outside models log\n\nEvery question sent to an outside model (ChatGPT, Gemini, OpenRouter, Groq).\n\n"
+              "| Date and time | Model | Purpose | Prompt (start) | Files |\n|---|---|---|---|---|\n")
+
+
+def log_path(path):
+    """--log PATH -> the log file it names, or ValueError. Relative paths are taken from the workspace folder, as
+    --file and --save are."""
+    logs = HERE / "workspace" / "logs"
+    p = Path(path).expanduser()
+    p = Path(os.path.normpath(p if p.is_absolute() else HERE / p))
+    try:
+        parts = p.relative_to(logs).parts
+    except ValueError:
+        parts = ()
+    if not parts or not LOG_NAME.fullmatch(parts[-1]):
+        raise ValueError(f"--log takes a file in {logs} named outside-models<anything>.md "
+                         "(e.g. workspace/logs/outside-models-eval-3.md)")
+    return p
+
+
+def open_log(path):
+    """Open the log for appending, creating it and its folders if need be. No symlink below workspace/ is followed
+    (workspace/ itself included), and the file must be an ordinary file with no other names (hard links), so a link
+    planted anywhere on the way can't send the line somewhere else. Returns (descriptor, whether it's empty)."""
+    root = HERE / "workspace"
+    parts = Path(path).relative_to(root).parts
+    flags = os.O_WRONLY | os.O_APPEND | getattr(os, "O_NONBLOCK", 0)   # NONBLOCK: a FIFO fails at once, not hangs
+    if os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW"):
+        dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        dfd = os.open(root, dir_flags)
+        try:
+            for d in parts[:-1]:
+                try:
+                    os.mkdir(d, dir_fd=dfd)
+                except FileExistsError:
+                    pass
+                nfd = os.open(d, dir_flags, dir_fd=dfd)   # a symlink here fails (ELOOP/ENOTDIR): refused
+                os.close(dfd)
+                dfd = nfd
+            fd = os.open(parts[-1], flags | os.O_CREAT | os.O_NOFOLLOW, 0o644, dir_fd=dfd)
+        finally:
+            os.close(dfd)
+    else:   # native Windows (no dir_fd): a backstop only, as in SavedReply; there's no sandbox there to escape
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        if not Path(path).resolve().is_relative_to(root.resolve()):
+            raise OSError(f"{path} leads outside {root}")
+        fd = os.open(path, flags | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o644)
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink > 1:
+        os.close(fd)
+        raise OSError(f"{path} isn't an ordinary file with a single name; not writing to it")
+    return fd, st.st_size == 0
+
+
 def log(model, prompt, files, purpose):
-    LOG.parent.mkdir(parents=True, exist_ok=True)
-    if not LOG.exists():
-        LOG.write_text("# Outside models log\n\nEvery question sent to an outside model (ChatGPT, Gemini, "
-                       "OpenRouter).\n\n"
-                       "| Date and time | Model | Purpose | Prompt (start) | Files |\n|---|---|---|---|---|\n",
-                       encoding="utf-8")
     clean = lambda t, n: " ".join(str(t).split()).replace("|", "/")[:n]
-    with open(LOG, "a", encoding="utf-8") as f:
-        f.write(f"| {datetime.now().astimezone():%Y-%m-%d %H:%M %Z} | {model} | {clean(purpose, 120)} | "
-                f"{clean(prompt, 200)} | {clean(', '.join(files), 300) or '-'} |\n")
+    line = (f"| {datetime.now().astimezone():%Y-%m-%d %H:%M %Z} | {model} | {clean(purpose, 120)} | "
+            f"{clean(prompt, 200)} | {clean(', '.join(files), 300) or '-'} |\n")
+    if not Path(LOG).is_relative_to(HERE / "workspace"):
+        # Only reachable from code that imports this module and sets LOG itself (the command line's --log is held to
+        # workspace/logs/ by log_path, and the default is there). Such code runs under its own sandbox, not as the
+        # unsandboxed `python3 .../ask_model.py` command, so a plain append is no way out.
+        Path(LOG).parent.mkdir(parents=True, exist_ok=True)
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write((LOG_HEADER if f.tell() == 0 else "") + line)
+        return
+    fd, empty = open_log(LOG)
+    with os.fdopen(fd, "a", encoding="utf-8") as f:   # closes fd, even if the write fails
+        f.write((LOG_HEADER if empty else "") + line)
+
+
+# Folders under workspace/ that hardened mode keeps Claude from writing (sandbox denyWrite and Edit denials in
+# layers/hardened.json): records other scripts trust, such as run logs and preflight results. --save runs outside the
+# sandbox, so it must refuse them itself. tests/test_ask_model_save.py checks this list against hardened.json.
+SAVE_PROTECTED = ("logs", "index", "staging", "repos", "corpus")
+
+
+class SavedReply:
+    """A file reserved under workspace/ for the reply, before the call, so a bad path costs nothing and the log can
+    name it. This script runs outside Claude Code's sandbox, so the path is held to workspace/, outside the folders
+    hardened mode protects (SAVE_PROTECTED): no '..', no symlinks followed anywhere below workspace/ (each folder is
+    opened in turn without following one, so a link swapped in during a long call can't redirect the write), no .env
+    names, and nothing overwritten: if the name is taken, it gets -2, -3... as drafts do.
+
+    The reply is written through the descriptor opened at reservation. If the file is moved during the call, the
+    reply follows it, but only to places the sandbox already lets Claude write (moving it into a protected folder
+    is a write there, and the sandbox refuses it)."""
+
+    def __init__(self, path):
+        self.fd = self.dir_fd = self.name = None
+        root = HERE / "workspace"
+        p = Path(path).expanduser()
+        p = Path(os.path.normpath(p if p.is_absolute() else HERE / p))
+        try:
+            parts = p.relative_to(root).parts
+        except ValueError:
+            raise ValueError(f"--save takes a path inside {root} (e.g. workspace/evals/judge-1.md)")
+        if not parts:
+            raise ValueError("--save needs a file name, not the workspace folder")
+        if any(x.casefold().startswith(".env") for x in parts):
+            raise ValueError("--save won't write a .env file")
+        if len(parts) > 1 and parts[0].casefold() in SAVE_PROTECTED:
+            raise ValueError(f"--save won't write in workspace/{parts[0]}/: that folder is protected. Use another "
+                             "folder, e.g. workspace/evals/ or workspace/helper/")
+        stem, suffix = os.path.splitext(parts[-1])
+        names = [parts[-1]] + [f"{stem}-{n}{suffix}" for n in range(2, 1000)]
+        if os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW"):
+            dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            fd = os.open(root, dir_flags)
+            try:
+                for d in parts[:-1]:
+                    try:
+                        os.mkdir(d, dir_fd=fd)
+                    except FileExistsError:
+                        pass
+                    nfd = os.open(d, dir_flags, dir_fd=fd)   # a symlink here fails (ELOOP/ENOTDIR): refused
+                    os.close(fd)
+                    fd = nfd
+                for name in names:
+                    try:
+                        self.fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644,
+                                          dir_fd=fd)
+                        self.name = name
+                        break
+                    except FileExistsError:
+                        continue
+            except BaseException:
+                os.close(fd)
+                raise
+            self.dir_fd = fd
+        else:   # native Windows (no dir_fd): check where it really lands, then create without overwriting. A link
+            # swapped in between the check and the open could still redirect it, but native Windows has no Claude
+            # Code sandbox for this to escape (hardened mode needs Linux, macOS or WSL2): this is a backstop only.
+            self.parent = p.parent
+            self.parent.mkdir(parents=True, exist_ok=True)
+            if not self.parent.resolve().is_relative_to(root.resolve()):
+                raise ValueError(f"--save: {self.parent} leads outside {root}")
+            for name in names:
+                try:
+                    self.fd = os.open(self.parent / name,
+                                      os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+                    self.name = name
+                    break
+                except FileExistsError:
+                    continue
+        if self.fd is None:
+            self.close()
+            raise ValueError(f"--save: {parts[-1]} and its -2 to -999 versions all exist")
+        self.shown = Path("workspace", *parts[:-1], self.name).as_posix()
+        self.id = (os.fstat(self.fd).st_dev, os.fstat(self.fd).st_ino)
+
+    def write(self, text):
+        data = (text if text.endswith("\n") else text + "\n").encode("utf-8")
+        try:
+            while data:
+                data = data[os.write(self.fd, data):]
+        except OSError:
+            self.discard()   # don't leave half a reply that looks like a whole one
+            raise
+        self.close()
+
+    def discard(self):
+        """The call or the write failed: remove the file reserved for it, if that name is still that file (not
+        something put there since)."""
+        try:
+            if self.dir_fd is not None:
+                st = os.stat(self.name, dir_fd=self.dir_fd, follow_symlinks=False)
+                if (st.st_dev, st.st_ino) == self.id:
+                    os.unlink(self.name, dir_fd=self.dir_fd)
+            elif self.name:
+                st = os.stat(self.parent / self.name, follow_symlinks=False)
+                if (st.st_dev, st.st_ino) == self.id:
+                    os.unlink(self.parent / self.name)
+        except OSError:
+            pass
+        self.close()
+
+    def close(self):
+        for attr in ("fd", "dir_fd"):
+            if getattr(self, attr) is not None:
+                os.close(getattr(self, attr))
+                setattr(self, attr, None)
+
+
+def open_to_send(path, what):
+    """Open a --file or --audio file for reading, held to what Claude's sandbox already lets a session read. This
+    script runs outside the sandbox, so without this it could read files the sandbox hides (~/.codex/auth.json,
+    ~/.claude/.credentials.json, the eval harness, other projects) and send them to an outside model.
+
+    The path must be inside workspace/ (relative paths are taken from the workspace folder, as --save's are; my/ and
+    the rest of the folder are outside it: copy a file in first if the person wants it sent). No part of it may be
+    named .env* (the sandbox hides those everywhere). No symlink is followed below workspace/, workspace/ itself
+    included: the sandbox would follow a link to a hidden file and fail, but this script would read it. A hard link
+    needs no check: to make one, a session must name the file inside its sandbox, where hidden paths are covered over,
+    so it can only link files it could already read. Nor do mounts: one made inside the sandbox isn't seen out here.
+    Devices, sockets and FIFOs are refused (looked at before opening, and checked again once open). Returns a
+    read-only descriptor of an ordinary file; raises ValueError saying what's wrong."""
+    root = HERE / "workspace"
+    p = Path(path).expanduser()
+    p = Path(os.path.normpath(p if p.is_absolute() else HERE / p))
+    try:
+        parts = p.relative_to(root).parts
+    except ValueError:
+        parts = ()
+    if not parts:
+        raise ValueError(f"{what} sends only files inside {root}, and {path} isn't one. If the person wants it sent, "
+                         "copy it into workspace/ first (e.g. workspace/helper/)")
+    if any(x.casefold().startswith(".env") for x in parts):
+        raise ValueError(f"won't send {path}: .env files hold keys")
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)   # a FIFO opens at once (and is then refused), not hangs
+    try:
+        if os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW"):
+            dir_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            dfd = os.open(root, dir_flags)
+            try:
+                for d in parts[:-1]:
+                    nfd = os.open(d, dir_flags, dir_fd=dfd)   # a symlink here fails (ELOOP/ENOTDIR): refused
+                    os.close(dfd)
+                    dfd = nfd
+                # look before opening, so a device or socket is never opened at all (the fstat below still decides)
+                mode = os.stat(parts[-1], dir_fd=dfd, follow_symlinks=False).st_mode
+                if stat.S_ISLNK(mode):
+                    raise OSError(errno.ELOOP, "symbolic link")
+                if not stat.S_ISREG(mode):
+                    raise ValueError(f"won't send {path}: it isn't an ordinary file")
+                fd = os.open(parts[-1], flags | os.O_NOFOLLOW, dir_fd=dfd)
+            finally:
+                os.close(dfd)
+        else:   # native Windows (no dir_fd): a backstop only, as in SavedReply; there's no sandbox there to escape
+            if not p.resolve().is_relative_to(root.resolve()):
+                raise ValueError(f"{what} {path} leads outside {root}")
+            fd = os.open(p, flags | getattr(os, "O_BINARY", 0))
+    except FileNotFoundError:
+        raise ValueError(f"no such file: {path}")
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENOTDIR, getattr(errno, "EMLINK", -1)):
+            raise ValueError(f"won't send {path}: it, or a folder on the way to it, is a symbolic link (or not a "
+                             "folder). Copy the file itself into workspace/ to send it")
+        raise ValueError(f"can't read {path}: {e.strerror or e}")
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise ValueError(f"won't send {path}: it isn't an ordinary file")
+    return fd
+
+
+def read_file_to_send(path):
+    """The start of a --file file (up to MAX_FILE_BYTES), read through open_to_send."""
+    with os.fdopen(open_to_send(path, "--file"), "rb") as f:
+        return f.read(MAX_FILE_BYTES)
+
+
+def read_audio(audio, speech_to_text):
+    """The bytes of the --audio file, read through open_to_send, once its type and size suit where it's going
+    (Groq's speech-to-text, or Gemini)."""
+    if speech_to_text:
+        types, limit = TRANSCRIBE_TYPES, MAX_TRANSCRIBE_BYTES
+        wrong = f"speech-to-text takes {', '.join(TRANSCRIBE_TYPES)} files"
+        cut = "Cut it into shorter pieces, or lower the bitrate (e.g. ffmpeg -i in.mp3 -ac 1 -b:a 32k out.mp3)."
+    else:
+        types, limit = AUDIO_TYPES, MAX_AUDIO_BYTES
+        wrong = f"--audio takes {', '.join(AUDIO_TYPES)} files"
+        cut = "Cut a shorter clip, or a lower bitrate (about 10 minutes of mp3 fits)."
+    if Path(audio).suffix.lower() not in types:
+        raise ValueError(wrong)
+    with os.fdopen(open_to_send(audio, "--audio"), "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        if size > limit:
+            raise ValueError(f"{audio} is {size / 1e6:.0f} MB; the limit is {limit / 1e6:.0f} MB. {cut}")
+        return f.read(limit)
 
 
 def ask_chatgpt(prompt, timeout=900, search=False):
@@ -305,8 +574,9 @@ def seconds(t):
     return n
 
 
-def media_parts(video, start, end, audio):
-    """Gemini parts for a YouTube link (optionally a clip of it) and/or a local audio file."""
+def media_parts(video, start, end, audio=None, audio_data=b""):
+    """Gemini parts for a YouTube link (optionally a clip of it) and/or a local audio file (its name, and its bytes
+    from read_audio)."""
     import base64
     parts = []
     if video:
@@ -318,14 +588,8 @@ def media_parts(video, start, end, audio):
             part["video_metadata"] = clip
         parts.append(part)
     if audio:
-        p = (HERE / audio) if not Path(audio).is_absolute() else Path(audio)
-        kind = AUDIO_TYPES.get(p.suffix.lower())
-        if not kind:
-            raise ValueError(f"--audio takes {', '.join(AUDIO_TYPES)} files")
-        if p.stat().st_size > MAX_AUDIO_BYTES:
-            raise ValueError(f"{audio} is {p.stat().st_size / 1e6:.0f} MB; the limit is {MAX_AUDIO_BYTES / 1e6:.0f} MB. "
-                             "Cut a shorter clip, or a lower bitrate (about 10 minutes of mp3 fits).")
-        parts.append({"inline_data": {"mime_type": kind, "data": base64.b64encode(p.read_bytes()).decode()}})
+        parts.append({"inline_data": {"mime_type": AUDIO_TYPES[Path(audio).suffix.lower()],
+                                      "data": base64.b64encode(audio_data).decode()}})
     return parts
 
 
@@ -420,40 +684,26 @@ def post(api, path, body, content_type, timeout):
             raise RuntimeError(f"{name} failed: {e!r}")
 
 
-def audio_path(audio):
-    return (HERE / audio) if not Path(audio).is_absolute() else Path(audio)
-
-
-def check_transcription_file(audio):
-    """None if `audio` can be sent for speech-to-text, else what's wrong."""
-    p = audio_path(audio)
-    if p.suffix.lower() not in TRANSCRIBE_TYPES:
-        return f"speech-to-text takes {', '.join(TRANSCRIBE_TYPES)} files"
-    if p.stat().st_size > MAX_TRANSCRIBE_BYTES:
-        return (f"{audio} is {p.stat().st_size / 1e6:.0f} MB; the limit is {MAX_TRANSCRIBE_BYTES / 1e6:.0f} MB. Cut "
-                "it into shorter pieces, or lower the bitrate (e.g. ffmpeg -i in.mp3 -ac 1 -b:a 32k out.mp3).")
-    return None
-
-
 def clock(t):
     """Seconds -> m:ss, or h:mm:ss from an hour on."""
     t = int(t)
     return f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}" if t >= 3600 else f"{t // 60}:{t % 60:02d}"
 
 
-def transcribe(api, model_id, audio, hint="", timestamps=False, language=None, timeout=900):
-    """(transcript, note). `hint` isn't an instruction: the model reads it as text that came before the audio, so
-    it helps with names and spellings. With `timestamps`, each segment is a line starting [start-end]. `language`
-    (ISO 639-1, e.g. "en") stops Whisper from guessing it: on a quiet stretch it can guess wrong and translate."""
+def transcribe(api, model_id, audio, audio_data, hint="", timestamps=False, language=None, timeout=900):
+    """(transcript, note) for the file named `audio`, whose bytes (from read_audio) are `audio_data`. `hint` isn't
+    an instruction: the model reads it as text that came before the audio, so it helps with names and spellings.
+    With `timestamps`, each segment is a line starting [start-end]. `language` (ISO 639-1, e.g. "en") stops Whisper
+    from guessing it: on a quiet stretch it can guess wrong and translate."""
     import uuid
-    p = audio_path(audio)
+    p = Path(audio)
     boundary = uuid.uuid4().hex
     fields = {"model": model_id, "response_format": "verbose_json" if timestamps else "json",
               **({"prompt": hint} if hint else {}), **({"language": language} if language else {})}
     body = b"".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
                     for k, v in fields.items())
     body += (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="audio{p.suffix.lower()}"\r\n'
-             "Content-Type: application/octet-stream\r\n\r\n").encode() + p.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+             "Content-Type: application/octet-stream\r\n\r\n").encode() + audio_data + f"\r\n--{boundary}--\r\n".encode()
     data = post(api, "audio/transcriptions", body, f"multipart/form-data; boundary={boundary}", timeout)
     text = (data.get("text") or "").strip()
     if timestamps and data.get("segments"):
@@ -494,9 +744,8 @@ def ask_api(api, prompt, model_id, max_tokens, timeout=900):
 
 def build_prompt(prompt, files):
     parts = [prompt]
-    for f in files:
-        p = (HERE / f) if not Path(f).is_absolute() else Path(f)
-        data = p.read_bytes()[:MAX_FILE_BYTES].decode("utf-8", "replace")
+    for f in files:   # held to workspace/ by open_to_send; ValueError if a file can't be sent
+        data = read_file_to_send(f).decode("utf-8", "replace")
         parts.append(f"\n\n=== FILE: {Path(f).name} ===\n{data}")
     return "".join(parts)
 
@@ -507,7 +756,8 @@ def main(argv):
     ap.add_argument("model", nargs="?", choices=names)
     ap.add_argument("prompt", nargs="?", help="the question; for a speech-to-text model (groq --audio), optional "
                     "names and spellings to get right (it isn't read as an instruction)")
-    ap.add_argument("--file", action="append", default=[], help="a file to include (repeat for several)")
+    ap.add_argument("--file", action="append", default=[],
+                    help="a file inside workspace/ to include (repeat for several)")
     ap.add_argument("--purpose", default="", help="why, for the log")
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--model", dest="model_id", help="openrouter/groq: the model id (see --models)")
@@ -528,20 +778,32 @@ def main(argv):
                     help=f"openrouter/groq: allow models above ${PRICEY_PER_M:.0f} per million output tokens")
     ap.add_argument("--search", action="store_true",
                     help="chatgpt: let ChatGPT search the web live (for research; ask it for URLs and check key pages)")
-    ap.add_argument("--log", help="log to this file instead of workspace/logs/outside-models.md")
+    ap.add_argument("--log", metavar="PATH",
+                    help="log to this file instead of workspace/logs/outside-models.md: a file in workspace/logs/ "
+                         "named outside-models<anything>.md, e.g. workspace/logs/outside-models-eval-3.md")
+    ap.add_argument("--save", metavar="PATH",
+                    help="also write the full reply to this file, inside workspace/ (e.g. workspace/evals/judge-1.md); "
+                         "an existing name gets -2, -3... rather than being overwritten")
     ap.add_argument("--video", help="gemini: a public YouTube link for Gemini to watch")
     ap.add_argument("--start", help="gemini --video: start of the clip (seconds, m:ss or h:mm:ss)")
     ap.add_argument("--end", help="gemini --video: end of the clip (seconds, m:ss or h:mm:ss)")
-    ap.add_argument("--audio", help=f"gemini: a local audio file to send ({', '.join(AUDIO_TYPES)}; up to "
+    ap.add_argument("--audio", help=f"gemini: an audio file inside workspace/ to send ({', '.join(AUDIO_TYPES)}; up to "
                                     f"{MAX_AUDIO_BYTES // 1_000_000} MB). groq with a speech-to-text model: a file to "
                                     f"transcribe ({', '.join(TRANSCRIBE_TYPES)}; up to "
                                     f"{MAX_TRANSCRIBE_BYTES // 1_000_000} MB)")
     a = ap.parse_args(argv)
     if a.search and a.model != "chatgpt":
         ap.error("--search works only with chatgpt")
-    if a.log:
+    if a.log is not None:
         global LOG
-        LOG = Path(a.log).expanduser().resolve()
+        try:
+            LOG = log_path(a.log)
+        except ValueError as e:
+            ap.error(str(e))
+    if a.save is not None and not a.save.strip():
+        ap.error("--save needs a path, e.g. workspace/evals/judge-1.md")
+    if a.save and (a.models is not None or a.status or not a.model):
+        ap.error("--save goes with a question to a model")
     if a.models is not None:
         list_models(a.models, a.all_models)
         return 0
@@ -573,30 +835,13 @@ def main(argv):
         ap.error("--file can't go with a speech-to-text request (it takes only the audio)")
     if (a.start or a.end) and not a.video:
         ap.error("--start and --end need --video")
-    if a.audio and not audio_path(a.audio).is_file():
-        print(f"no such file: {a.audio}", file=sys.stderr)
-        return 2
-    if a.audio and Path(a.audio).name.startswith(".env"):
-        print(f"won't send {a.audio}: .env files hold keys", file=sys.stderr)
-        return 2
-    if speech_to_text and check_transcription_file(a.audio):
-        print(f"Not sent: {check_transcription_file(a.audio)}", file=sys.stderr)
-        return 2
-    try:
-        media = media_parts(a.video, a.start, a.end, a.audio) if a.model == "gemini" else []
+    try:   # every file is read here, before any call or log line, and only from inside workspace/ (open_to_send)
+        audio_data = read_audio(a.audio, speech_to_text) if a.audio else b""
+        media = media_parts(a.video, a.start, a.end, a.audio, audio_data) if a.model == "gemini" else []
+        full = build_prompt(a.prompt or "", a.file)
     except ValueError as e:
         print(f"Not sent: {e}", file=sys.stderr)
         return 2
-    secret = [f for f in a.file if Path(f).name.startswith(".env")
-              or ((HERE / f) if not Path(f).is_absolute() else Path(f)).resolve().name.startswith(".env")]
-    if secret:
-        print(f"won't send {', '.join(secret)}: .env files hold keys", file=sys.stderr)
-        return 2
-    missing = [f for f in a.file if not ((HERE / f) if not Path(f).is_absolute() else Path(f)).is_file()]
-    if missing:
-        print(f"no such file: {', '.join(missing)}", file=sys.stderr)
-        return 2
-    full = build_prompt(a.prompt or "", a.file)
     max_tokens = a.max_tokens
     if a.model in APIS:
         problem, info = check_model(a.model, a.model_id, a.allow_pricey, audio=speech_to_text)
@@ -604,27 +849,55 @@ def main(argv):
             print(f"Not sent: {problem}", file=sys.stderr)
             return 2
         max_tokens = min(max_tokens, model_limit(info) or max_tokens)
-    log(f"{a.model} {a.model_id}" if a.model in APIS
-        else f"gemini {GEMINI_MODEL}" + (f" ({GEMINI_THINKING})" if GEMINI_THINKING else "") if a.model == "gemini"
-        else a.model, a.prompt or "",
-        a.file + ([f"video {a.video}" + (f" [{a.start or '0'}-{a.end or 'end'}]" if a.start or a.end else "")]
-                  if a.video else []) + ([f"audio {a.audio}"] if a.audio else []), a.purpose)
+    saved = None
+    if a.save:
+        try:
+            saved = SavedReply(a.save)
+        except (ValueError, OSError) as e:
+            print(f"Not sent: {e}", file=sys.stderr)
+            return 2
+    try:   # every call is logged before it's made: no log line, no call
+        log(f"{a.model} {a.model_id}" if a.model in APIS
+            else f"gemini {GEMINI_MODEL}" + (f" ({GEMINI_THINKING})" if GEMINI_THINKING else "") if a.model == "gemini"
+            else a.model, a.prompt or "",
+            a.file + ([f"video {a.video}" + (f" [{a.start or '0'}-{a.end or 'end'}]" if a.start or a.end else "")]
+                      if a.video else []) + ([f"audio {a.audio}"] if a.audio else [])
+            + ([f"reply saved to {saved.shown}"] if saved else []), a.purpose)
+    except OSError as e:
+        if saved:
+            saved.discard()
+        print(f"Not sent: couldn't write the log ({LOG}): {e}", file=sys.stderr)
+        return 2
+    note = ""
     try:
         if speech_to_text:
-            reply, note = transcribe(a.model, a.model_id, a.audio, a.prompt or "", a.timestamps, a.language)
-            print(reply)
-            print(note, file=sys.stderr)
+            reply, note = transcribe(a.model, a.model_id, a.audio, audio_data, a.prompt or "", a.timestamps,
+                                     a.language)
         elif a.model in APIS:
             reply, note = ask_api(a.model, full, a.model_id, max_tokens)
-            print(reply)
-            print(note, file=sys.stderr)
         elif a.model == "gemini":
-            print(ask_gemini(full, timeout=600 if media else 300, media=media))
+            reply = ask_gemini(full, timeout=600 if media else 300, media=media)
         else:
-            print(ask_chatgpt(full, search=a.search))
+            reply = ask_chatgpt(full, search=a.search)
     except (RuntimeError, subprocess.TimeoutExpired) as e:
         print(f"Not answered: {e}", file=sys.stderr)
+        if saved:
+            saved.discard()
         return 1
+    except BaseException:   # interrupted: don't leave an empty file that looks like a reply
+        if saved:
+            saved.discard()
+        raise
+    print(reply)
+    if note:
+        print(note, file=sys.stderr)
+    if saved:
+        try:
+            saved.write(reply)
+            print(f"[reply saved to {saved.shown}]", file=sys.stderr)
+        except OSError as e:
+            print(f"The reply came back but couldn't be saved to {saved.shown}: {e}", file=sys.stderr)
+            return 1
     return 0
 
 

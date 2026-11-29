@@ -45,6 +45,23 @@ class TestLayers(unittest.TestCase):
         for name in ("casual", "hardened"):
             self.assertNotIn("{{", json.dumps(layer(name)), name)
 
+    def test_hardened_hides_other_projects_transcripts_but_not_ours(self):
+        fs = layer("hardened")["sandbox"]["filesystem"]
+        projects = (Path.home() / ".claude" / "projects").as_posix()
+        self.assertIn(projects, fs["denyRead"])
+        self.assertEqual(fs["allowRead"][0], setup.transcripts_dir().as_posix())
+        for p in fs["allowRead"]:
+            self.assertTrue(p.startswith(projects + "/-"), p)
+
+    def test_transcripts_dir_matches_claude_codes_folder_names(self):
+        for folder, name in (("/home/a/ai-welfare-workspace", "-home-a-ai-welfare-workspace"),
+                             ("/home/a/public-share/Self-Improving-AI-Agent-for-Advocacy/ai-welfare-workspace",
+                              "-home-a-public-share-Self-Improving-AI-Agent-for-Advocacy-ai-welfare-workspace"),
+                             ("/home/a/ai-welfare-copies/ai-welfare-00d706",
+                              "-home-a-ai-welfare-copies-ai-welfare-00d706"),
+                             ("/tmp/tw_criteria.x", "-tmp-tw-criteria-x")):
+            self.assertEqual(setup.transcripts_dir(folder).name, name)
+
     def test_tracked_settings_have_no_machine_paths(self):
         text = (ROOT / ".claude" / "settings.json").read_text(encoding="utf-8")
         self.assertNotIn("{{", text)
@@ -90,7 +107,7 @@ class TestLayers(unittest.TestCase):
         asks = layer("casual")["permissions"]["ask"]
         kept = [r for r in asks if setup.is_sending(r)]
         self.assertIn("mcp__claude_ai_Gmail__reply", kept)
-        self.assertNotIn("Edit(./CLAUDE.md)", kept)
+        self.assertNotIn("Edit(/CLAUDE.md)", kept)
         self.assertNotIn("Bash(sudo *)", kept)
 
     def test_hardened_keeps_its_rails(self):

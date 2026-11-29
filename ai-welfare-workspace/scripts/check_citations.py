@@ -15,6 +15,8 @@ workspace/citecheck/ (symlinks are followed before checking; anything else is re
 In hardened mode the script runs outside the Bash sandbox (layers/hardened.json excludedCommands, in the exact
 form preflight.py allows), because drafts cite sites the sandbox doesn't list. Those guards are why that's safe:
 it opens only http(s) links found in the draft, reads only inside workspace/, and writes only to the --save folder.
+It also won't open a link to the hidden eval harness or to this repository's published copy, which holds it
+(scripts/harness_urls.py), and drops a page that a redirect took there.
 
 The draft can be Markdown or plain text (.md, .txt) or a Word file (.docx). On Windows, type `python` or `py`
 instead of `python3`. It needs only Python 3.9+; for PDFs it uses `pdftotext` or the `pypdf` package if installed.
@@ -1078,6 +1080,24 @@ def guarded(path, within, what):
     if not (p == within or within in p.parents) or ".env" in p.name.lower():
         raise Refused(f"{what} must be inside {within.relative_to(ROOT)}/ (got {path})")
     return p
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from harness_urls import blocked as harness_route   # noqa: E402
+
+_open_link = check_link
+
+
+def check_link(url):   # noqa: F811  (the shared check_link, behind the eval-harness guard)
+    """check_link, except that a link to the hidden eval harness (or this repository's published copy) isn't
+    opened, and a page that a redirect took there is dropped."""
+    why = harness_route(url)
+    row = _open_link(url) if not why else {"url": url, "final_url": url, "network": False, "reached": True,
+                                            "no_such_site": False}
+    why = why or harness_route(row.get("final_url") or url)
+    if why:
+        row.update(verdict="refused", text=None, note=f"not opened: a route to the hidden eval harness ({why})")
+    return row
 
 
 def inside_data(paths):

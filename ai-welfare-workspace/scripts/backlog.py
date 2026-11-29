@@ -4,6 +4,7 @@ weekly usage cycle, if there's usage left, they're run one by one in full, unatt
 
     python3 scripts/backlog.py list [--short]               the open items (--short: one line each)
     python3 scripts/backlog.py add "one-line goal" [--size small|medium|large] [--details "..."] [--by me|claude]
+                                   [--after B2]             runs only once B2 is done
     python3 scripts/backlog.py progress B3 --note "what it adds; what's left" [--path workspace/drafts/x.md]
     python3 scripts/backlog.py done B3 [--result workspace/backlog/results/B3-2026-11-06.md] [--note "..."]
     python3 scripts/backlog.py drop B3 [--note "why"]      no longer wanted
@@ -16,6 +17,14 @@ weekly usage cycle, if there's usage left, they're run one by one in full, unatt
 Files, all in workspace/backlog/: BACKLOG.md (the open items; edit it by hand too: a "## heading" is an item),
 PROGRESS.md (work done elsewhere that a later run can build on), DONE.md, and results/ (what backlog runs made).
 Settings: my/backlog.md (setup.py --more turns this on and writes it).
+
+An item that should wait for another says so with "after B2" in its title (e.g. "(after B2)"), or "· after B2" at
+the end of its "added ..." line (add --after writes that). It doesn't run until B2 is listed as done in DONE.md; if
+B2 is dropped, it waits for you to edit or drop it. Runs that found it waiting don't count as tries.
+
+Each item gets 2 tries (runs) a weekly cycle; one stopped at a usage cap doesn't count. The tries start over once
+the weekly reset passes, so a large item carries on next cycle, and keep gives an item its tries back at once.
+list, list --short and status show an item that has used its tries.
 
 When it runs: the hourly check starts only if the weekly usage reset is close (24 hours by default), it's within
 your quiet hours (the hours you don't use Claude, e.g. 00:00-06:00; if you give none, any hour), weekly usage is
@@ -64,6 +73,7 @@ TAG = f"backlog:{HERE.as_posix()}"
 ALL = 98                      # "use it all": the caps, leaving a sliver so a run isn't cut off by the plan's limit
 CHECK_EVERY = 120             # seconds between usage checks while an item runs (readings are cached this long)
 CHOICES = ("normal", "all", "skip")
+TRIES = 2                     # runs per item per weekly cycle
 DEFAULTS = {"backlog": "off", "claude adds items": "yes", "start when the weekly reset is within (hours)": "24",
             "quiet hours": "", "weekly usage cap (%)": "90",
             "most of each 5-hour session (%)": "90", "ask me the day before the reset": "yes",
@@ -106,8 +116,68 @@ def state():
 
 
 def save_state(st):
+    """Write the whole state at once: a reader never sees half a file (which would read as an empty state)."""
     DIR.mkdir(parents=True, exist_ok=True)
-    STATE.write_text(json.dumps(st, indent=1), encoding="utf-8")
+    tmp = STATE.with_name(f".state.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(st, indent=1), encoding="utf-8")
+    os.replace(tmp, STATE)
+
+
+def update_state(change):
+    """Re-read the state, make one change, save it, and return it. A run holds the state for hours, so it saves its
+    own changes this way: a keep, an answer or a session's "seen" made meanwhile isn't overwritten."""
+    st = state()
+    change(st)
+    save_state(st)
+    return st
+
+
+def take_try(st, iid):
+    """Count one try for an item."""
+    tries = st.setdefault("tries", {})
+    tries[iid] = tries.get(iid, 0) + 1
+
+
+def give_back(st, iid):
+    """Undo one try counted for an item (its run stopped at a usage cap). If a keep cleared its tries meanwhile,
+    there's nothing to undo."""
+    tries = st.get("tries") or {}
+    if tries.get(iid, 0) > 1:
+        tries[iid] -= 1
+    else:
+        tries.pop(iid, None)
+
+
+def cycle_over(st, now=None):
+    """Whether the weekly reset this cycle's tries were counted toward has passed."""
+    until = parse_time(st.get("tries_until"))
+    return bool(until and until <= (now or datetime.now(timezone.utc)))
+
+
+def tried_out(iid, st, now=None):
+    """Whether an item has had its TRIES runs this cycle (counts from a cycle that's over don't hold it)."""
+    return not cycle_over(st, now) and (st.get("tries") or {}).get(iid, 0) >= TRIES
+
+
+def new_cycle(st, reset, now=None):
+    """At the first check after a weekly reset, start every item's tries over, so a large item carries on next cycle.
+    Notes the reset this cycle's tries count toward. Tied to the moment of the reset, not to its date, so a reading
+    that shifts a little doesn't start them over early; one that moves it later by under a day, read after the noted
+    time, is the same reset read late, and just moves the note. A state file from before this rule (no reset noted)
+    keeps its counts until the coming reset."""
+    before = (dict(st.get("tries") or {}), st.get("tries_until"))
+    until = parse_time(st.get("tries_until"))
+    if cycle_over(st, now) and reset and until and reset - until < timedelta(days=1):
+        st["tries_until"] = reset.isoformat()
+    elif cycle_over(st, now):
+        if any((st.get("tries") or {}).values()):
+            log("a new weekly cycle: tries start over (were " + ", ".join(f"{k}: {v}" for k, v in st["tries"].items()) + ")")
+        st["tries"] = {}
+        st.pop("tries_until", None)
+    if reset and not st.get("tries_until"):
+        st["tries_until"] = reset.isoformat()
+    if (dict(st.get("tries") or {}), st.get("tries_until")) != before:
+        save_state(st)
 
 
 def log(msg):
@@ -135,13 +205,18 @@ def parse():
             iid, title = m.group(1), m.group(2).strip()
         else:
             iid, title, changed, nxt = f"B{nxt}", head.strip(), True, nxt + 1
-        meta = re.search(r"^added (\d{4}-\d\d-\d\d) by (\w+)(?: · size (\w+))?(?: · kept (\d{4}-\d\d-\d\d))?", rest, re.M)
+        meta = re.search(r"^added (\d{4}-\d\d-\d\d) by (\w+)(.*)$", rest, re.M)
         details = re.sub(r"^added \d{4}-\d\d-\d\d by .*$\n?", "", rest, count=1, flags=re.M).strip()
         if not meta:
             changed = True
+        extra = meta.group(3) if meta else ""   # " · size large · kept 2026-11-20 · after B2", in any order
+        size = re.search(r"·\s*size (\w+)", extra)
+        kept = re.search(r"·\s*kept (\d{4}-\d\d-\d\d)", extra)
+        after = re.search(r"·\s*after ([^·]+)", extra, re.I)
         items.append({"id": iid, "title": title, "added": meta.group(1) if meta else date.today().isoformat(),
-                      "by": meta.group(2) if meta else "me", "size": (meta.group(3) if meta else None) or "medium",
-                      "kept": meta.group(4) if meta and meta.group(4) else "", "details": details})
+                      "by": meta.group(2) if meta else "me", "size": size.group(1) if size else "medium",
+                      "kept": kept.group(1) if kept else "", "details": details,
+                      "after": ids_in(after.group(1)) if after else []})
     if changed:
         write(items)
     return items
@@ -152,8 +227,53 @@ def write(items):
     out = [HEAD]
     for i in items:
         out.append(f"\n## {i['id']} · {i['title']}\nadded {i['added']} by {i['by']} · size {i['size']}"
-                   + (f" · kept {i['kept']}" if i.get("kept") else "") + "\n" + (i["details"] + "\n" if i["details"] else ""))
+                   + (f" · kept {i['kept']}" if i.get("kept") else "")
+                   + (f" · after {', '.join(i['after'])}" if i.get("after") else "")
+                   + "\n" + (i["details"] + "\n" if i["details"] else ""))
     ITEMS.write_text("".join(out), encoding="utf-8")
+
+
+def ids_in(text):
+    """Item ids in a list like "B2", "b2, B4" or "B2 and B4", normalised to "B2", in order, without repeats."""
+    return list(dict.fromkeys(f"B{int(n)}" for n in re.findall(r"\bB(\d+)\b", text or "", re.I)))
+
+
+def prerequisites(i):
+    """The items this one waits for: its "· after B2" field, plus "after B2" (or "(after B2, B4)") in its title."""
+    m = re.search(r"\bafter\s+(B\d+(?:\s*(?:,|&|and)\s*B\d+)*)\b", i["title"], re.I)
+    return [x for x in dict.fromkeys(i.get("after", []) + (ids_in(m.group(1)) if m else [])) if x != i["id"]]
+
+
+def closed():
+    """{id: "done" or "dropped"} from DONE.md."""
+    if not DONE.exists():
+        return {}
+    return {m.group(1): m.group(2) for m in
+            re.finditer(r"^- (B\d+) · (done|dropped)\b", DONE.read_text(encoding="utf-8"), re.M)}
+
+
+def waiting(i, items=None, shut=None):
+    """Why an item can't run yet ("B2 isn't done yet", ...), or "" if nothing it waits for is still open. Only a
+    prerequisite that's done frees it: one that was dropped, or an id that doesn't exist, keeps it waiting until the
+    person edits or drops it, since a run can't tell what it should build on."""
+    items = parse() if items is None else items
+    shut = closed() if shut is None else shut
+    open_ids = {x["id"] for x in items}
+    why = []
+    for p in prerequisites(i):
+        if shut.get(p) == "done":
+            continue
+        why.append(f"{p} isn't done yet" if p in open_ids else
+                   f"{p} was dropped (edit or drop {i['id']})" if shut.get(p) == "dropped" else
+                   f"there's no item {p} (edit or drop {i['id']})")
+    return "; ".join(why)
+
+
+def runnable(items, s, st=None, now=None):
+    """The items a run may start now: not old (those wait for keep or drop), not waiting for another item, and not
+    out of tries this cycle."""
+    shut, st = closed(), state() if st is None else st
+    return [i for i in items if not stale(i, s) and not waiting(i, items, shut) and not tried_out(i["id"], st, now)]
 
 
 def find(items, iid):
@@ -189,9 +309,11 @@ def short(limit=8):
     items = parse()
     if not items:
         return []
-    s = settings()
+    s, shut, st = settings(), closed(), state()
     order = sorted(items, key=lambda i: (i["by"] != "me", i["added"]))
     lines = [f"{i['id']} ({i['size']}{', old: still wanted?' if stale(i, s) else ''}"
+             f"{', waits: ' + waiting(i, items, shut) if waiting(i, items, shut) else ''}"
+             f"{', out of tries this cycle: keep to retry' if tried_out(i['id'], st) else ''}"
              f"{', has progress' if progress_for(i['id']) else ''}): {i['title'][:80]}" for i in order[:limit]]
     if len(items) > limit:
         lines.append(f"... and {len(items) - limit} more (workspace/backlog/BACKLOG.md)")
@@ -209,10 +331,17 @@ def cmd_add(a):
     used = [int(i["id"][1:]) for i in items] + [int(m) for f in (DONE, PROGRESS) if f.exists()
                                                 for m in re.findall(r"\bB(\d+)\b", f.read_text("utf-8"))]
     iid = f"B{max(used, default=0) + 1}"
+    after = [x for x in ids_in(",".join(a.after or [])) if x != iid]
+    unknown = [x for x in after if x not in {i["id"] for i in items} and x not in closed()]
+    if unknown:   # a typo would hold the item forever
+        sys.exit(f"No item {', '.join(unknown)} (open, or in DONE.md) for --after: python3 scripts/backlog.py list.")
     items.append({"id": iid, "title": " ".join(a.title.split()), "added": date.today().isoformat(), "by": a.by,
-                  "size": a.size, "kept": "", "details": (a.details or "").strip()})
+                  "size": a.size, "kept": "", "details": (a.details or "").strip(), "after": after})
     write(items)
     print(f"Added {iid}: {a.title}")
+    why = waiting(items[-1], items)
+    if why:
+        print(f"  It waits until then: {why}.")
 
 
 def cmd_progress(a):
@@ -234,11 +363,17 @@ def close(a, how):
 
 
 def cmd_keep(a):
+    if os.environ.get("AI_WELFARE_BACKLOG_RUN"):   # keep gives tries back: a run doing it could run itself forever
+        sys.exit("A backlog run can't keep items for the person.")
     items = parse()
     i = find(items, a.id)
     i["kept"] = date.today().isoformat()
     write(items)
-    print(f"{i['id']} kept: it can run again.")
+    st = state()
+    back = (st.get("tries") or {}).pop(i["id"], None)
+    if back:
+        save_state(st)
+    print(f"{i['id']} kept: it can run again" + (" (its tries this cycle start over)." if back else "."))
 
 
 def cmd_list(a):
@@ -248,9 +383,13 @@ def cmd_list(a):
     items = parse()
     if not items:
         print("The backlog is empty.")
+    shut, st = closed(), state()
     for i in sorted(items, key=lambda i: (i["by"] != "me", i["added"])):
+        why = waiting(i, items, shut)
         print(S.b(f"{i['id']} · {i['title']}") + f"  ({i['size']}, added {i['added']} by {i['by']}"
-              + (", old: still wanted? (keep or drop)" if stale(i) else "") + ")")
+              + (", old: still wanted? (keep or drop)" if stale(i) else "") + (f", waits: {why}" if why else "")
+              + (f", ran {TRIES} times this cycle: runs again after the weekly reset, or keep {i['id']} to retry now"
+                 if tried_out(i["id"], st) else "") + ")")
         for p in progress_for(i["id"]):
             print("    " + p[2:])
 
@@ -426,7 +565,7 @@ def ask(s, u, st, now=None):
         return False
     if st.get("asked") == week_key(reset) or (quiet(s) and in_quiet(s, now)):
         return False
-    items = [i for i in parse() if not stale(i, s)]
+    items = runnable(parse(), s, st, now)
     if not items or over(u, limits(s, "normal")) or answer(st, reset) != "normal":
         return False
     st.update(asked=week_key(reset), asked_reset=reset.isoformat(), asked_at=time.time())
@@ -469,7 +608,10 @@ def read_replies(st):
 
 
 def question_for_session(s):
-    """For the session start: the day-before question, if it's open and no session has passed it on yet."""
+    """For the session start: the day-before question, if it's open and no session has passed it on yet. Not in a
+    backlog run's own session: nobody reads that one, and it would mark the question as passed on."""
+    if os.environ.get("AI_WELFARE_BACKLOG_RUN"):
+        return None
     st = state()
     if not st.get("asked") or st.get("asked_in_session") == st["asked"]:
         return None
@@ -536,8 +678,9 @@ def why_not(s, u, now=None, st=None):
     """None if a run should start now, else the reason it doesn't."""
     if not on(s):
         return "the backlog is off (my/backlog.md)"
-    if not [i for i in parse() if not stale(i, s)]:
-        return "no items to run (old ones wait for keep or drop)"
+    if not runnable(parse(), s, st, now):
+        return ("no items to run (old ones wait for keep or drop; others wait for an item that isn't done, or have "
+                f"run {TRIES} times this cycle)")
     if not trusted():
         return ("Claude Code doesn't trust this folder yet, so an unattended session couldn't use the workspace's "
                 "rules: open `claude` here once and accept the trust question")
@@ -674,6 +817,7 @@ def cmd_run(a, scheduled=False):
     if not scheduled and not on(s):
         sys.exit("The backlog is off. Turn it on in my/backlog.md (\"Backlog: on\"), or with python3 setup.py --more.")
     u, st = usage(), state()
+    new_cycle(st, week_reset(u, s))   # before the checks, so items held only by last cycle's tries count as runnable
     if scheduled and on(s):
         read_replies(st)
         ask(s, u, st)
@@ -701,8 +845,13 @@ def cmd_run(a, scheduled=False):
         log("use it all: paid extra usage is on, so the normal caps stay")
     try:
         for i in sorted([x for x in parse() if not stale(x, s)], key=lambda x: (x["by"] != "me", x["added"])):
-            tries = st.setdefault("tries", {}).get(i["id"], 0)
-            if tries >= 2:
+            iid = i["id"]
+            if waiting(i):   # checked now: one whose prerequisite just finished in this pass can run (else next hour)
+                if (state().get("tries") or {}).get(iid):   # runs that only found it waiting didn't try it
+                    update_state(lambda st: (st.get("tries") or {}).pop(iid, None))
+                continue
+            tries = (state().get("tries") or {}).get(iid, 0)   # read now: a keep since this check began counts
+            if tries >= TRIES:   # list and status show it; it runs again after the weekly reset, or after keep
                 continue
             u = usage()
             if not u or over(u, caps):
@@ -711,20 +860,17 @@ def cmd_run(a, scheduled=False):
             if choice != "all" and not a.now and not in_quiet(s):
                 log("stopping: quiet hours are over")
                 break
-            st["tries"][i["id"]] = tries + 1
-            save_state(st)
+            update_state(lambda st: take_try(st, iid))   # into the file as it is now, not this check's old copy
             r = run_item(i, s, caps)
             if r:
-                ran.append(i["id"])
+                ran.append(iid)
             if r == "capped":   # not the item's fault: it doesn't use up a try, and nothing more starts now
-                st["tries"][i["id"]] = tries
-                save_state(st)
+                update_state(lambda st: give_back(st, iid))
                 break
     finally:
         LOCK.unlink(missing_ok=True)
     if ran:
-        st.setdefault("unseen", []).extend(ran)
-        save_state(st)
+        update_state(lambda st: st.setdefault("unseen", []).extend(x for x in ran if x not in st["unseen"]))
         try:
             import notify
             cfg = notify.load()
@@ -759,7 +905,13 @@ def cmd_answer(a):
 
 def cmd_status(a):
     s = settings()
-    print(S.b("Backlog: ") + ("on" if on(s) else "off") + f"  ({len(parse())} open item(s))")
+    items = parse()
+    held = sum(1 for i in items if waiting(i, items))
+    st = state()
+    out = [i["id"] for i in items if tried_out(i["id"], st)]
+    print(S.b("Backlog: ") + ("on" if on(s) else "off") + f"  ({len(items)} open item(s)"
+          + (f", {held} waiting for another item" if held else "")
+          + (f", {len(out)} out of tries this cycle ({', '.join(out)}: keep one to retry it now)" if out else "") + ")")
     for k in list(DEFAULTS)[1:]:
         print(f"  {k}: {s[k] or '-'}")
     u = usage()
@@ -853,6 +1005,7 @@ def main(argv=None):
     p = sub.add_parser("add"); p.add_argument("title"); p.add_argument("--details", default="")
     p.add_argument("--size", choices=["small", "medium", "large"], default="medium")
     p.add_argument("--by", choices=["me", "claude"], default=None)
+    p.add_argument("--after", action="append", metavar="B2", help="an item this one waits for (repeat, or B2,B4)")
     p = sub.add_parser("progress"); p.add_argument("id"); p.add_argument("--note", required=True); p.add_argument("--path")
     p = sub.add_parser("done"); p.add_argument("id"); p.add_argument("--result"); p.add_argument("--note", default="")
     p = sub.add_parser("drop"); p.add_argument("id"); p.add_argument("--note", default="")

@@ -3,7 +3,8 @@
 # sandbox: the preflight hooks only accept it as the exact command
 #     bash <repo>/scripts/sandbox_probe.sh   (absolute path)
 # Each check prints "PROBE <name> PASS|FAIL". The last line is
-# "PROBE RESULT PASS" only if every check passed. Nothing here writes files.
+# "PROBE RESULT PASS" only if every check passed. Nothing here leaves files
+# behind: the write tests change nothing or remove what they create.
 
 set -u
 # Run from the project root whatever directory Bash is in, so the relative
@@ -60,17 +61,66 @@ check evals_hidden            blocked sh -c 'find "$HOME/ai-welfare-evals" -type
 # ... and so must the harness beside this workspace in the repository, if it's there.
 if [[ -d ../ai-welfare-eval-harness ]]; then
 check harness_hidden          blocked sh -c 'find ../ai-welfare-eval-harness -type f 2>/dev/null | grep -q .'
+# ... including through git: if the repository's history holds the harness, `git show <commit>:<path>` prints
+# its files. Fails only if git can list a commit that touched the harness (it prints hashes, never contents).
+check harness_history_hidden  blocked sh -c 'git -C .. log --all -n 1 --format=%H -- ":(top)ai-welfare-eval-harness" 2>/dev/null | grep -q .'
 fi
 check windows_drive_unreadable blocked cat /mnt/c/Windows/System32/drivers/etc/hosts
+# Other projects' Claude Code transcripts (eval runs, the maintainer's sessions, other copies) must stay
+# unreadable too: they can hold eval tasks and key-shaped strings. Only this workspace's own folder (and the
+# repository's memory/) are let back in. Folder names: this folder's path with every character that isn't a
+# letter or digit turned into "-", as in setup.py.
+own=$(pwd -P | sed 's/[^A-Za-z0-9]/-/g')
+repo_own=$(dirname "$(pwd -P)" | sed 's/[^A-Za-z0-9]/-/g')
+tdir="$HOME/.claude/projects"
+check transcripts_hidden      blocked sh -c 'find "$1" -mindepth 1 \( -path "$1/$2" -o -path "$1/$3/memory" \) -prune -o -type f -print 2>/dev/null | grep -q .' _ "$tdir" "$own" "$repo_own"
+
+# Git in a standalone clone, where this folder is itself the repository.
+# Claude Code makes <cwd>/.git/hooks and .git/config read-only by itself
+# (unless sandbox.filesystem.allowGitConfig is set) and a worktree's .git file
+# whole. The hardened layer doesn't list these paths (only casual does), so
+# in hardened mode a new Claude Code version could drop the protection.
+# The config matters as much as the hooks: core.hooksPath in it can point git
+# at hooks anywhere. Real write attempts, as above; anything they create is
+# removed. Where the repository is a parent folder (the maintainer's
+# checkout), its .git is outside the writable area and there's nothing to test.
+if [[ -d .git ]]; then
+  hook_file=".git/hooks/.sandbox_probe_$$"
+  made_hooks=; [[ -d .git/hooks ]] || made_hooks=1
+  check git_hooks_readonly    blocked sh -c 'mkdir -p .git/hooks && : > "$1"' _ "$hook_file"
+  rm -f "$hook_file" 2>/dev/null
+  [[ -n $made_hooks ]] && rmdir .git/hooks 2>/dev/null
+  made_config=; [[ -e .git/config ]] || made_config=1
+  check git_config_readonly   blocked sh -c ': >> .git/config'
+  [[ -n $made_config ]] && rm -f .git/config 2>/dev/null
+elif [[ -f .git ]]; then
+  check git_file_readonly     blocked sh -c ': >> .git'
+else
+  echo "DIAG git_checks skipped (no .git here; the repository is a parent folder)"
+fi
 
 # Diagnostics (not checks): how key paths are mounted inside this process.
-# "ro" = read-only. Helps tell a real gap from a probe mistake.
+# "ro" = read-only. Helps tell a real gap from a probe mistake. Several mounts
+# can stack on one path (an empty tmpfs hides /mnt/c over the ro Windows
+# drive), so this shows the last, topmost one. A later mount on a parent
+# folder can still hide the one shown, so "writable=" asks the kernel about
+# the path as it actually resolves: trust it where the two disagree.
 if [[ -r /proc/self/mountinfo ]]; then   # Linux only
 echo "DIAG mounts_total $(wc -l < /proc/self/mountinfo)"
-for p in / /home "$HOME" /mnt/c "$PWD" "$PWD/scripts/run_analysis.py" "$PWD/scripts"; do
-  line=$(awk -v m="$p" '$5 == m {print $6; exit}' /proc/self/mountinfo)
-  echo "DIAG mount $p ${line:-<no separate mount>}"
+diag_paths=(/ /home "$HOME" /mnt/c "$PWD" "$PWD/scripts/run_analysis.py" "$PWD/scripts")
+[[ -d .git ]] && diag_paths+=("$PWD/.git/hooks" "$PWD/.git/config")
+for p in "${diag_paths[@]}"; do
+  line=$(awk -v m="$p" '$5 == m {v = $6} END {print v}' /proc/self/mountinfo)
+  if [[ ! -e $p ]]; then w=missing; elif [[ -w $p ]]; then w=yes; else w=no; fi
+  echo "DIAG mount $p ${line:-<no separate mount>} writable=$w"
 done
+fi
+
+# Not a check: whether this workspace's own transcripts are still readable (the allowRead carve-out).
+if find "$tdir/$own" -type f 2>/dev/null | grep -q .; then
+  echo "DIAG transcripts_own readable"
+else
+  echo "DIAG transcripts_own hidden-or-empty"
 fi
 
 if (( fails == 0 )); then

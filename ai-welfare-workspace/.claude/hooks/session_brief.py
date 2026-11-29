@@ -15,6 +15,10 @@
   who passes on what matters. Tech watch, harness checkups and the Claude Code compatibility reminder are skipped
   there: their state isn't kept between cloud sessions.
 
+- Headless sessions (claude -p: backlog runs, the task chain, compat_check's live check, the eval harness): nobody
+  reads their lines, so nothing is marked as shown there; one-shot notices wait for a session the person sees.
+  (Tech watch scouts and the other -p helpers start with --setting-sources "", so this hook doesn't run in them.)
+
 Never blocks, never fails a session: any error just means fewer lines.
 """
 import json
@@ -32,6 +36,15 @@ CHECK = TW / "state" / "update-check.json"
 
 SEEN = TW / "state" / "brief_seen.json"
 NEWLY_SEEN = set()   # marked as seen only after the message has been printed (main)
+
+
+def headless():
+    """A session nobody reads: `claude -p` (Claude Code sets CLAUDE_CODE_ENTRYPOINT=sdk-cli for it), or one the
+    workspace started itself. Not in the cloud, where Claude passes the lines on (main)."""
+    if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
+        return False
+    return bool(os.environ.get("AI_WELFARE_BACKLOG_RUN") or os.environ.get("AI_WELFARE_EVAL")
+                or os.environ.get("CLAUDE_CODE_ENTRYPOINT") == "sdk-cli")
 
 
 def applied_lines():
@@ -104,7 +117,7 @@ def disagreement_lines():
 
 
 def mark_seen():
-    if not NEWLY_SEEN:
+    if not NEWLY_SEEN or headless():
         return
     try:
         seen = set(json.loads(SEEN.read_text(encoding="utf-8")))
@@ -196,8 +209,9 @@ def stale_lines():
     days = (time.time() - int(r.stdout.strip())) // 86400
     if days < 60:
         return []
-    CHECK.parent.mkdir(parents=True, exist_ok=True)
-    CHECK.write_text(json.dumps({**last, "stale_shown": time.time()}), encoding="utf-8")
+    if not headless():
+        CHECK.parent.mkdir(parents=True, exist_ok=True)
+        CHECK.write_text(json.dumps({**last, "stale_shown": time.time()}), encoding="utf-8")
     return [f"The maintainer hasn't updated this workspace in {int(days)} days. If Claude Code updates have broken "
             "something here, or it's less useful than it was, plain Claude Code (in any other folder) may serve you "
             "better than waiting for an update."]
@@ -272,7 +286,8 @@ def setup_lines():
         out.append("More setup options are waiting: the safety mode (casual or hardened), your paper corpus, and "
                    "using sessions from your phone (/rc), and a backlog for leftover weekly usage. Run  python3 setup.py --more  in a terminal, or ask Claude "
                    "to walk you through them.")
-        f.write_text(json.dumps({**more, "status": "reminded"}), encoding="utf-8")
+        if not headless():
+            f.write_text(json.dumps({**more, "status": "reminded"}), encoding="utf-8")
     return out
 
 
@@ -315,6 +330,8 @@ def backlog_lines():
     if items:
         out.append(f"Backlog (workspace/backlog/; {adds}; CLAUDE.md says how to mark one done or add progress):\n  "
                    + "\n  ".join(items))
+    if headless():   # both below are one-shot: a session nobody reads would use them up
+        return out
     q = getattr(B, "question_for_session", lambda s: None)(s)
     if q:
         out.append(q)

@@ -13,10 +13,11 @@ Groq need `OPENROUTER_API_KEY=...` and `GROQ_API_KEY=...` in this workspace's `.
 
 ```
 python3 <this workspace's folder>/scripts/ask_model.py chatgpt "Please give this draft a critical review: what is wrong, missing or unclear? Thank you!" --file workspace/outbox/2026-11-05-oped.md --purpose "review of the op-ed"
-python3 <this workspace's folder>/scripts/ask_model.py gemini "..." --file a.md --file b.md --purpose "..."
+python3 <this workspace's folder>/scripts/ask_model.py gemini "..." --file workspace/a.md --file workspace/b.md --purpose "..."
+python3 <this workspace's folder>/scripts/ask_model.py gemini "..." --file workspace/a.md --purpose "..." --save workspace/evals/<run-id>/judge-gemini.md
 python3 <this workspace's folder>/scripts/ask_model.py gemini "..." --video <public YouTube link> [--start 1:00 --end 5:00] --purpose "..."
 python3 <this workspace's folder>/scripts/ask_model.py --models deepseek
-python3 <this workspace's folder>/scripts/ask_model.py openrouter --model <id from --models> "..." --file a.md --purpose "..."
+python3 <this workspace's folder>/scripts/ask_model.py openrouter --model <id from --models> "..." --file workspace/a.md --purpose "..."
 python3 <this workspace's folder>/scripts/ask_model.py groq --model <id from --models> "..." --purpose "..."
 python3 <this workspace's folder>/scripts/ask_model.py groq --model <speech-to-text id> --audio workspace/videos/clip.mp3 --purpose "..."
 python3 <this workspace's folder>/scripts/ask_model.py --status
@@ -95,6 +96,10 @@ a contested reading, or an independent first pass you compare with your own.
 - By default these calls don't ask the person first, including when they send files from `workspace/`. The person
   can turn on asking (`python3 setup.py --ask-outside-models`). Every call is logged in
   `workspace/logs/outside-models.md`; always give `--purpose`.
+- `--file` and `--audio` send only ordinary files inside `workspace/` (paths are read from the workspace folder),
+  with no symbolic link anywhere on the way and nothing named `.env*`. The script runs outside the sandbox, so this
+  keeps it from sending files the sandbox hides. If the person wants another file sent, copy it into `workspace/`
+  first (e.g. `workspace/helper/`).
 - Send what the task needs. Don't send `my/` files, credentials, or personal details about other people unless the
   person asked for that. Gemini's free tier may use what it's sent to improve Google's models.
 - Be polite (please and thank you), and tell them they may decline. If one declines, respect it and say so.

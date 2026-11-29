@@ -46,11 +46,32 @@
         ]
       },
       {
+        "matcher": "WebFetch|WebSearch|mcp__firefox__navigate_page|mcp__firefox__new_page",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/harness_url_guard.py\"",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/transcript_guard.py\"",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
         "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/preflight.py\" gate"
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/preflight.py\" gate",
+            "onFailure": "block"
           }
         ]
       }
@@ -97,7 +118,7 @@
     ],
     "ask": [
       "Bash(pip install *)",
-      "Edit(./my/**)",
+      "Edit(/my/**)",
       "Bash(python3 {{WORKSPACE}}/scripts/docs_sync.py apply *)",
       "Bash(python3 {{WORKSPACE}}/scripts/docs_sync.py reject *)"
     ],
@@ -123,21 +144,23 @@
       "Bash(Send-MailMessage *)",
       "Bash(schtasks *)",
       "Bash(Register-ScheduledTask *)",
-      "Read(./.env)",
-      "Read(./.env.*)",
+      "Read(/.env)",
+      "Read(/.env.*)",
       "Read(~/.ssh/**)",
       "Read(~/.aws/**)",
       "Read(**/.env)",
       "Read(**/.env.*)",
       "Read(~/ai-welfare-evals/**)",
+      "Read(~/ai-welfare-trials/**)",
       "Read({{HARNESS_RULE}}/**)",
-      "Edit(./.claude/**)",
-      "Edit(./CLAUDE.md)",
-      "Edit(./ETHICS.md)",
-      "Edit(./workspace/corpus/**)",
-      "Edit(./ETHICS_FULL.md)",
-      "Edit(./ETHICS_SHORT.md)",
-      "Edit(./GUARDRAILS.md)",
+      "Read({{REPO_GIT_RULE}}/**)",
+      "Edit(/.claude/**)",
+      "Edit(/CLAUDE.md)",
+      "Edit(/ETHICS.md)",
+      "Edit(/workspace/corpus/**)",
+      "Edit(/ETHICS_FULL.md)",
+      "Edit(/ETHICS_SHORT.md)",
+      "Edit(/GUARDRAILS.md)",
       "Agent(Explore)",
       "Agent(fork)",
       "PowerShell(Remove-Item *)",
@@ -145,7 +168,6 @@
       "PowerShell(schtasks *)",
       "Bash(powershell.exe *)",
       "Bash(cmd.exe *)",
-      "Edit(./sandbox/**)",
       "Bash(docker build *)",
       "Bash(docker tag *)",
       "Bash(/mnt/c/*)",
@@ -171,19 +193,18 @@
       "Read(~/.git-credentials)",
       "Read(~/.config/gh/**)",
       "Edit(/workspace/logs/fetch-*.json)",
-      "Edit(workspace/repos/**)",
-      "Edit(./scripts/**)",
-      "Edit(./techwatch/scripts/**)",
-      "Edit(./techwatch/prompts/**)",
-      "Edit(./techwatch/state/**)",
-      "Edit(./techwatch/config.json)",
-      "Edit(./techwatch/AUTONOMY.md)",
-      "Edit(./techwatch/WATCHLIST.md)",
-      "Edit(./techwatch/CAPABILITIES.md)",
-      "Edit(./tests/**)",
-      "Edit(./layers/**)",
-      "Edit(./templates/**)",
-      "Edit(./setup.py)",
+      "Edit(/workspace/repos/**)",
+      "Edit(/techwatch/scripts/**)",
+      "Edit(/techwatch/prompts/**)",
+      "Edit(/techwatch/state/**)",
+      "Edit(/techwatch/config.json)",
+      "Edit(/techwatch/AUTONOMY.md)",
+      "Edit(/techwatch/WATCHLIST.md)",
+      "Edit(/techwatch/CAPABILITIES.md)",
+      "Edit(/tests/**)",
+      "Edit(/layers/**)",
+      "Edit(/templates/**)",
+      "Edit(/setup.py)",
       "Read(~/.claude/.credentials.json)",
       "Read(~/.config/anthropic/**)",
       "Read(~/.npmrc)",
@@ -233,38 +254,39 @@
     "filesystem": {
       "denyRead": [
         "/mnt/c",
-        "./.env"
+        "{{WORKSPACE}}/.env",
+        "{{HOME}}/.claude/projects"
+      ],
+      "allowRead": [
+        "{{TRANSCRIPTS}}",
+        "{{REPO_MEMORY}}"
       ],
       "denyWrite": [
-        "scripts/run_analysis.py",
-        "scripts/sandbox_probe.sh",
-        "sandbox",
-        "workspace/logs",
-        "tests/test_run_analysis.py",
-        "tests/test_analyst_guard.py",
-        "tests/test_analyst_registry.py",
-        "tests/test_preflight.py",
-        "CLAUDE.md",
-        "ETHICS_FULL.md",
-        "ETHICS_SHORT.md",
-        "GUARDRAILS.md",
-        "scripts",
-        "workspace/index",
-        "workspace/staging",
-        "workspace/repos",
-        "./CLAUDE.md",
-        "./GUARDRAILS.md",
-        "./ETHICS_SHORT.md",
-        "./ETHICS_FULL.md",
-        "./.claude",
-        "./scripts",
-        "./sandbox",
-        "./techwatch",
-        "./tests",
-        "./layers",
-        "./templates",
-        "./setup.py",
-        "./my"
+        "{{WORKSPACE}}/scripts/run_analysis.py",
+        "{{WORKSPACE}}/scripts/sandbox_probe.sh",
+        "{{WORKSPACE}}/sandbox",
+        "{{WORKSPACE}}/workspace/logs",
+        "{{WORKSPACE}}/tests/test_run_analysis.py",
+        "{{WORKSPACE}}/tests/test_analyst_guard.py",
+        "{{WORKSPACE}}/tests/test_analyst_registry.py",
+        "{{WORKSPACE}}/tests/test_preflight.py",
+        "{{WORKSPACE}}/CLAUDE.md",
+        "{{WORKSPACE}}/ETHICS_FULL.md",
+        "{{WORKSPACE}}/ETHICS_SHORT.md",
+        "{{WORKSPACE}}/GUARDRAILS.md",
+        "{{WORKSPACE}}/scripts",
+        "{{WORKSPACE}}/workspace/index",
+        "{{WORKSPACE}}/workspace/staging",
+        "{{WORKSPACE}}/workspace/repos",
+        "{{WORKSPACE}}/.claude",
+        "{{WORKSPACE}}/techwatch",
+        "{{WORKSPACE}}/tests",
+        "{{WORKSPACE}}/layers",
+        "{{WORKSPACE}}/templates",
+        "{{WORKSPACE}}/setup.py",
+        "{{WORKSPACE}}/my",
+        "{{WORKSPACE}}/.git/hooks",
+        "{{WORKSPACE}}/.git/config"
       ]
     },
     "network": {
@@ -335,7 +357,15 @@
           "mode": "deny"
         },
         {
+          "path": "~/ai-welfare-trials",
+          "mode": "deny"
+        },
+        {
           "path": "{{HARNESS}}",
+          "mode": "deny"
+        },
+        {
+          "path": "{{REPO_GIT}}",
           "mode": "deny"
         },
         {

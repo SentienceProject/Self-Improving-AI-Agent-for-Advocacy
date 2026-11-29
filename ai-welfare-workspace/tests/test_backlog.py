@@ -1,5 +1,6 @@
 """backlog.py: the item list, progress and done records, and when an unattended run may start (fake usage)."""
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from contextlib import redirect_stdout
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
@@ -330,6 +332,235 @@ class TestBacklog(unittest.TestCase):
         f = self.tmp / "my" / "backlog.md"
         f.write_text(f.read_text().replace("**Backlog:** on", "**Backlog:** off"))
         self.assertIn("off", self.B.why_not(self.B.settings(), {"seven_day": 1}))
+
+    def test_items_wait_for_their_prerequisites(self):
+        self.cli("add", "Improve the skill")                                   # B1
+        self.cli("add", "Share the skill (after B1)")                          # B2: from the title
+        with self.assertRaises(SystemExit):
+            self.cli("add", "Typo", "--after", "B9")                           # refused: no B9 anywhere
+        self.cli("add", "Write it up", "--after", "b2", "--after", "B1")       # B3: the field, normalised
+        self.cli("add", "Unrelated")                                           # B4
+        items = self.B.parse()
+        self.assertEqual([i["id"] for i in items], ["B1", "B2", "B3", "B4"])
+        self.assertEqual(items[2]["after"], ["B2", "B1"])
+        self.assertIn("## B3 · Write it up\nadded " + date.today().isoformat() + " by me · size medium · after B2, B1",
+                      self.B.ITEMS.read_text())
+        self.assertEqual(self.B.prerequisites(items[1]), ["B1"])
+        self.assertEqual(self.B.waiting(items[1], items), "B1 isn't done yet")
+        items[2]["after"] = ["B9"]                                             # a hand-edited typo still shows
+        self.assertIn("there's no item B9", self.B.waiting(items[2], items))
+        items = self.B.parse()
+        self.assertEqual([i["id"] for i in self.B.runnable(items, self.B.settings())], ["B1", "B4"])
+        self.assertIn("waits: B1 isn't done yet", "\n".join(self.B.short()))
+        self.cli("done", "B1")
+        self.assertEqual([i["id"] for i in self.B.runnable(self.B.parse(), self.B.settings())], ["B2", "B4"])
+        self.cli("drop", "B2")
+        self.assertIn("B2 was dropped", self.B.waiting(self.B.parse()[0], self.B.parse()))   # dropped isn't done
+
+    def test_hand_written_after_and_title_spellings(self):
+        self.B.ITEMS.parent.mkdir(parents=True)
+        self.B.ITEMS.write_text("# Backlog\n\n## B3 · Turn it into a plugin (after B2 and b4)\n"
+                                "added 2026-11-25 by me · size large · kept 2026-11-26\nDetails.\n\n"
+                                "## B5 · Follow-up\nadded 2026-11-25 by claude · after B3\n\n"
+                                "## B6 · Mentions B2 but doesn't wait\nadded 2026-11-25 by me · size small\n"
+                                "Found in B2 after a run.\n", encoding="utf-8")
+        a, b, c = self.B.parse()
+        self.assertEqual((a["size"], a["kept"], self.B.prerequisites(a)), ("large", "2026-11-26", ["B2", "B4"]))
+        self.assertEqual((b["size"], b["after"]), ("medium", ["B3"]))
+        self.assertEqual(self.B.prerequisites(c), [])                       # details aren't read for this
+        self.B.write([a, b, c])
+        self.assertIn("by claude · size medium · after B3", self.B.ITEMS.read_text())   # kept on rewrite
+
+    @unittest.skipIf(os.name == "nt", "the fake claude is a shell script")
+    def test_run_skips_waiting_items_and_gives_back_their_tries(self):
+        self.cli("add", "Second (after B2)")    # B1, older, so it comes first in the order
+        self.cli("add", "First")                # B2
+        fake = self.tmp / "claude"   # a session that marks its item done, the way a real run does
+        fake.write_text(f"#!/bin/sh\ncd {self.tmp} && {sys.executable} scripts/backlog.py done $AI_WELFARE_BACKLOG_RUN "
+                        f">/dev/null; echo '{{}}'\n")
+        fake.chmod(0o755)
+        self.B.claude_bin = lambda: str(fake)
+        self.B.save_state({"tries": {"B1": 2}})     # two earlier runs that only found it waiting
+        now = datetime.now(timezone.utc)
+        self.B.usage = lambda tries=3: {"seven_day": 10, "five_hour": 1, "week_resets_at": (now + timedelta(hours=2)).isoformat()}
+        self.B.trusted = lambda: True
+        started = []
+        real = self.B.run_item
+        self.B.run_item = lambda i, s, caps=None: (started.append(i["id"]), real(i, s, caps))[1]
+        with mock.patch.object(self.B, "others_busy", return_value=None):
+            self.cli("run")
+            self.assertEqual(started, ["B2"])                         # B1 waited
+            self.assertEqual(self.B.state()["tries"], {"B2": 1})     # and got back the tries spent finding that
+            self.cli("run")                                           # the next hourly check
+        self.assertEqual(started, ["B2", "B1"])
+        self.assertEqual(self.B.state()["tries"], {"B2": 1, "B1": 1})
+        self.assertEqual(self.B.parse(), [])
+
+    @unittest.skipIf(os.name == "nt", "the fake claude is a shell script")
+    def test_a_prerequisite_finished_earlier_in_the_pass_frees_a_later_item(self):
+        self.cli("add", "First")                # B1
+        self.cli("add", "Second (after B1)")    # B2
+        fake = self.tmp / "claude"
+        fake.write_text(f"#!/bin/sh\ncd {self.tmp} && {sys.executable} scripts/backlog.py done $AI_WELFARE_BACKLOG_RUN "
+                        f">/dev/null; echo '{{}}'\n")
+        fake.chmod(0o755)
+        self.B.claude_bin = lambda: str(fake)
+        now = datetime.now(timezone.utc)
+        self.B.usage = lambda tries=3: {"seven_day": 10, "five_hour": 1, "week_resets_at": (now + timedelta(hours=2)).isoformat()}
+        self.B.trusted = lambda: True
+        with mock.patch.object(self.B, "others_busy", return_value=None):
+            self.cli("run")
+        self.assertEqual(self.B.parse(), [])
+        self.assertIn("B2 · done", self.B.DONE.read_text())
+
+    def test_waiting_items_alone_dont_start_a_run(self):
+        self.cli("add", "Waits (after B7)")
+        now = datetime(2026, 11, 6, 12, tzinfo=timezone.utc)
+        u = {"seven_day": 10, "five_hour": 1, "week_resets_at": (now + timedelta(hours=2)).isoformat()}
+        self.B.trusted = lambda: True
+        with mock.patch.object(self.B, "others_busy", return_value=None):
+            self.assertIn("no items to run", self.B.why_not(self.B.settings(), u, now))
+
+    def progress_runner(self, hours=2):
+        """A fake claude that records progress (a large item that isn't finished), and usage with the reset near."""
+        fake = self.tmp / "claude"
+        fake.write_text(f"#!/bin/sh\ncd {self.tmp} && {sys.executable} scripts/backlog.py progress "
+                        f"$AI_WELFARE_BACKLOG_RUN --note 'more done' >/dev/null; echo '{{}}'\n")
+        fake.chmod(0o755)
+        self.B.claude_bin = lambda: str(fake)
+        reset = datetime.now(timezone.utc) + timedelta(hours=hours)
+        self.B.usage = lambda tries=3: {"seven_day": 10, "five_hour": 1, "week_resets_at": reset.isoformat()}
+        self.B.trusted = lambda: True
+        return reset
+
+    @unittest.skipIf(os.name == "nt", "the fake claude is a shell script")
+    def test_tries_start_over_each_weekly_cycle(self):
+        self.cli("add", "A large item")
+        reset = self.progress_runner()
+        with mock.patch.object(self.B, "others_busy", return_value=None):
+            self.cli("run"); self.cli("run"); self.cli("run")          # three hourly checks in one cycle
+        self.assertEqual(len(self.B.progress_for("B1")), 2)            # two tries, then it's held
+        st = self.B.state()
+        self.assertEqual(st["tries"], {"B1": 2})
+        self.assertEqual(self.B.parse_time(st["tries_until"]), reset)
+        self.assertTrue(self.B.tried_out("B1", st))
+        self.assertIn("out of tries this cycle: keep to retry", self.B.short()[0])
+        self.assertIn("run 2 times this cycle", self.B.why_not(self.B.settings(), self.B.usage()))
+        # the reset passes; next week's window opens
+        st["tries_until"] = (datetime.now(timezone.utc) - timedelta(days=6)).isoformat()
+        self.B.save_state(st)
+        self.assertFalse(self.B.tried_out("B1", self.B.state()))       # an old cycle's count doesn't hold it
+        self.assertNotIn("out of tries", self.B.short()[0])
+        reset = self.progress_runner(hours=3)
+        with mock.patch.object(self.B, "others_busy", return_value=None):
+            self.cli("run")
+        self.assertEqual(len(self.B.progress_for("B1")), 3)
+        st = self.B.state()
+        self.assertEqual((st["tries"], self.B.parse_time(st["tries_until"])), ({"B1": 1}, reset))
+        self.assertIn("tries start over (were B1: 2)", self.B.LOG.read_text())
+
+    def test_a_shifting_reset_reading_doesnt_start_tries_over(self):
+        until = datetime.now(timezone.utc) + timedelta(hours=2)
+        st = {"tries": {"B1": 2}, "tries_until": until.isoformat()}
+        self.B.new_cycle(st, until + timedelta(hours=1, minutes=30))  # e.g. a reading that moved past UTC midnight
+        self.assertEqual(st["tries"], {"B1": 2})
+        self.assertEqual(st["tries_until"], until.isoformat())
+        self.B.new_cycle(st, None)                                      # a reset that can't be read changes nothing
+        self.assertEqual(st["tries"], {"B1": 2})
+        # the noted time has passed, but the reading now says the reset is 2 hours later: the same reset, read late
+        late = datetime.now(timezone.utc) + timedelta(hours=1)
+        st = {"tries": {"B1": 2}, "tries_until": (late - timedelta(hours=2)).isoformat()}
+        self.B.new_cycle(st, late)
+        self.assertEqual(st, {"tries": {"B1": 2}, "tries_until": late.isoformat()})
+        self.assertTrue(self.B.tried_out("B1", st))
+        # a reading a week on is the next cycle
+        st["tries_until"] = (late - timedelta(hours=2)).isoformat()
+        self.B.new_cycle(st, late + timedelta(days=7))
+        self.assertEqual(st, {"tries": {}, "tries_until": (late + timedelta(days=7)).isoformat()})
+
+    def test_state_from_before_keeps_its_counts_until_the_coming_reset(self):
+        reset = datetime.now(timezone.utc) + timedelta(hours=5)
+        st = {"tries": {"B2": 2, "B3": 1}}                              # today's real .state.json has no reset noted
+        self.B.new_cycle(st, reset)
+        self.assertEqual(st, {"tries": {"B2": 2, "B3": 1}, "tries_until": reset.isoformat()})
+        self.assertTrue(self.B.tried_out("B2", st))
+        self.assertFalse(self.B.tried_out("B3", st))
+
+    @unittest.skipIf(os.name == "nt", "the fake claude is a shell script")
+    def test_a_check_notes_the_reset_even_when_every_item_is_out_of_tries(self):
+        self.cli("add", "A large item")
+        self.B.save_state({"tries": {"B1": 2}})                         # from before this rule: no reset noted
+        reset = self.progress_runner()
+        with mock.patch.object(self.B, "others_busy", return_value=None):
+            self.cli("run")                                             # nothing to run, but the reset gets noted
+        self.assertEqual(self.B.progress_for("B1"), [])
+        self.assertEqual(self.B.parse_time(self.B.state()["tries_until"]), reset)
+        self.B.save_state(dict(self.B.state(), tries_until=(datetime.now(timezone.utc) - timedelta(days=6)).isoformat()))
+        self.progress_runner()                                          # next week's window: it runs again
+        with mock.patch.object(self.B, "others_busy", return_value=None):
+            self.cli("run")
+        self.assertEqual(len(self.B.progress_for("B1")), 1)
+
+    def test_keep_gives_tries_back_but_not_from_a_backlog_run(self):
+        self.cli("add", "A large item")
+        self.cli("add", "Another")
+        until = (datetime.now(timezone.utc) + timedelta(hours=5)).isoformat()
+        self.B.save_state({"tries": {"B1": 2, "B2": 2}, "tries_until": until})
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.cli("list")
+        self.assertIn("ran 2 times this cycle: runs again after the weekly reset, or keep B1 to retry now", out.getvalue())
+        os.environ["AI_WELFARE_BACKLOG_RUN"] = "B1"                     # a run can't give itself more tries
+        with self.assertRaises(SystemExit):
+            self.cli("keep", "B1")
+        self.assertEqual(self.B.state()["tries"], {"B1": 2, "B2": 2})
+        os.environ.pop("AI_WELFARE_BACKLOG_RUN")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.cli("keep", "B1")
+        self.assertIn("start over", out.getvalue())
+        self.assertEqual(self.B.state(), {"tries": {"B2": 2}, "tries_until": until})
+        self.assertFalse(self.B.tried_out("B1", self.B.state()))
+        self.assertEqual([i["id"] for i in self.B.runnable(self.B.parse(), self.B.settings())], ["B1"])
+
+    @unittest.skipIf(os.name == "nt", "the fake claude is a shell script")
+    def test_changes_made_while_a_run_holds_the_state_survive_it(self):
+        self.cli("add", "A large item")
+        self.cli("add", "Another")
+        reset = self.progress_runner()
+        self.B.save_state({"tries": {"B2": 2}, "tries_until": reset.isoformat(), "unseen": ["B9"]})
+        seen = self.tmp / "seen.py"                                     # a session start that shows "unseen" meanwhile
+        seen.write_text(f"import json, pathlib\np = pathlib.Path({str(self.B.STATE)!r})\nst = json.loads(p.read_text())\n"
+                        "st.update(unseen=[], asked_in_session='x')\np.write_text(json.dumps(st))\n")
+        fake = self.tmp / "claude"                                      # during B1's session, you keep B2
+        fake.write_text(f"#!/bin/sh\ncd {self.tmp}\nif [ \"$AI_WELFARE_BACKLOG_RUN\" = B1 ]; then\n"
+                        f"  env -u AI_WELFARE_BACKLOG_RUN {sys.executable} scripts/backlog.py keep B2 >/dev/null\n"
+                        f"  {sys.executable} {seen}\nfi\n"
+                        f"{sys.executable} scripts/backlog.py progress $AI_WELFARE_BACKLOG_RUN --note 'more done' >/dev/null\n"
+                        "echo '{}'\n")
+        with mock.patch.object(self.B, "others_busy", return_value=None):
+            self.cli("run")
+        st = self.B.state()
+        self.assertEqual(st["tries"], {"B1": 1, "B2": 1})              # the keep counted: B2 ran in the same check
+        self.assertEqual(st["unseen"], ["B1", "B2"])                     # B9 was shown meanwhile and doesn't come back
+        self.assertEqual(st["asked_in_session"], "x")
+        self.assertEqual(list(self.B.STATE.parent.glob(".state.*.tmp")), [])
+
+    def test_a_capped_run_gives_back_only_its_own_try(self):
+        for before, after in (({"B1": 2}, {"B1": 1}), ({"B1": 1}, {}), ({}, {})):   # {}: a keep cleared it meanwhile
+            st = {"tries": dict(before)}
+            self.B.give_back(st, "B1")
+            self.assertEqual(st["tries"], after)
+
+    def test_a_backlog_runs_own_session_doesnt_take_the_question(self):
+        reset = (datetime.now(timezone.utc) + timedelta(hours=20)).isoformat()
+        self.B.save_state({"asked": "x", "asked_reset": reset})
+        os.environ["AI_WELFARE_BACKLOG_RUN"] = "B1"
+        self.assertIsNone(self.B.question_for_session(self.B.settings()))
+        self.assertNotIn("asked_in_session", self.B.state())
+        os.environ.pop("AI_WELFARE_BACKLOG_RUN")
+        self.assertIn("weekly usage reset", self.B.question_for_session(self.B.settings()))
+        self.assertEqual(self.B.state()["asked_in_session"], "x")
 
     def test_prompt_carries_progress_and_politeness(self):
         self.cli("add", "Draft a letter to the council", "--details", "About the octopus farm.")

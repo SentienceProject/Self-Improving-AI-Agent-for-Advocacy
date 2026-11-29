@@ -32,6 +32,7 @@ ZEN_CSV = "https://zenodo.org/records/1234567/files/table.csv"
 def load_copy(root: Path):
     (root / "scripts").mkdir(parents=True)
     shutil.copy(SRC, root / "scripts" / "fetch_repo.py")
+    shutil.copy(SRC.with_name("harness_urls.py"), root / "scripts" / "harness_urls.py")   # it imports this
     spec = importlib.util.spec_from_file_location("fetch_repo_under_test",
                                                   root / "scripts" / "fetch_repo.py")
     mod = importlib.util.module_from_spec(spec)

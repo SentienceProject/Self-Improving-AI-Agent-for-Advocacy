@@ -106,6 +106,9 @@ def main(a):
             added.append(out.name)
     print(f"{'Would add' if dry else 'Added'} {len(added)} paper(s) to workspace/corpus/"
           + (f": {', '.join(added[:10])}{' ...' if len(added) > 10 else ''}" if added else "."))
+    if added and not dry:
+        import normalize_corpus   # cleaned copies for grep (ligatures, hyphenation), same line numbers
+        print(normalize_corpus.refresh())
     if skipped:
         print(f"Already in the corpus (left as they are): {len(skipped)}")
     if failed:

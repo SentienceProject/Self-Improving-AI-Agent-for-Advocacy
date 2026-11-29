@@ -62,14 +62,68 @@ SENDING = ("send", "reply", "forward", "post", "publish", "share", "comment", "i
 MACHINE = "## Machine (written by setup.py; don't edit by hand)"
 
 
+def transcripts_dir(folder=None):
+    """A folder's session transcripts: Claude Code keeps them in ~/.claude/projects/ under the folder's path with
+    every character that isn't a letter or digit turned into "-" (/home/a/ws -> -home-a-ws)."""
+    return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(folder or HERE))
+
+
+def repo_memory_dir():
+    """memory/ of the repository around this workspace, where Claude Code may keep the repository's shared
+    auto-memory (this workspace's own transcripts folder, when there's no repository around it)."""
+    root = next((d for d in (HERE, *HERE.parents) if (d / ".git").exists()), None)
+    return transcripts_dir(root) / "memory" if root and root != HERE else transcripts_dir() / "memory"
+
+
+def repo_git_dir():
+    """The git folder of the repository this workspace sits in, if that repository's history has ever held the
+    eval harness: `git show <commit>:ai-welfare-eval-harness/...` there would print the harness's files, however
+    well its folder is hidden. None if there's no such repository, or its history never held the harness."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(HERE), *args], capture_output=True, text=True, timeout=60)
+    try:
+        if git("rev-parse", "--show-toplevel").returncode:
+            return None
+        held = git("log", "--all", "--format=%H", "-n", "1", "--", ":(top)ai-welfare-eval-harness")
+        if held.returncode or not held.stdout.strip():
+            return None
+        common = git("rev-parse", "--path-format=absolute", "--git-common-dir")   # the shared one, for worktrees
+        return Path(common.stdout.strip()) if common.returncode == 0 and common.stdout.strip() else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def drop_marked(obj, marker):
+    """obj without the list entries (strings, or objects with a string value) that contain marker: for a
+    placeholder with nothing to fill in. Only the innermost entry goes, never the list or object around it."""
+    if isinstance(obj, dict):
+        return {k: drop_marked(v, marker) for k, v in obj.items()}
+    if isinstance(obj, list):
+        def holds(x):
+            return (isinstance(x, str) and marker in x) or (
+                isinstance(x, dict) and any(isinstance(v, str) and marker in v for v in x.values()))
+        return [drop_marked(x, marker) for x in obj if not holds(x)]
+    return obj
+
+
 def fill(obj):
     """The layer with {{WORKSPACE}}, {{HOME}} and {{HARNESS}} (the eval harness beside this workspace in the
-    repository) replaced by real paths, and {{HARNESS_RULE}} by the harness's path in permission-rule form."""
+    repository) replaced by real paths, and {{HARNESS_RULE}} by the harness's path in permission-rule form.
+    {{REPO_GIT}} and {{REPO_GIT_RULE}} become the repository's git folder when its history holds the harness;
+    otherwise the entries that use them are left out. {{TRANSCRIPTS}} is this workspace's own folder of session
+    transcripts, and {{REPO_MEMORY}} the repository's shared auto-memory folder (see transcripts_dir)."""
     harness = find_harness() or HERE.parent / "ai-welfare-eval-harness"
     sys.path.insert(0, str(HERE / "scripts"))
     from rule_paths import rule_path   # permission rules want "//c/Users/..." on Windows, "//home/..." elsewhere
+    git_dir = repo_git_dir()
+    if git_dir is None:
+        obj = drop_marked(obj, "{{REPO_GIT")
     text = (json.dumps(obj).replace("{{WORKSPACE}}", HERE.as_posix()).replace("{{HOME}}", Path.home().as_posix())
+            .replace("{{TRANSCRIPTS}}", transcripts_dir().as_posix())
+            .replace("{{REPO_MEMORY}}", repo_memory_dir().as_posix())
             .replace("{{HARNESS_RULE}}", rule_path(harness)).replace("{{HARNESS}}", harness.as_posix()))
+    if git_dir is not None:
+        text = text.replace("{{REPO_GIT_RULE}}", rule_path(git_dir)).replace("{{REPO_GIT}}", git_dir.as_posix())
     return json.loads(text)
 
 

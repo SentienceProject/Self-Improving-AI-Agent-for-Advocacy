@@ -2,7 +2,8 @@
   "cleanupPeriodDays": 99999,
   "effortLevel": "high",
   "env": {
-    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "3"
+    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "3",
+    "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": "1"
   },
   "enabledMcpjsonServers": [
     "cloud-browser"
@@ -11,8 +12,8 @@
     "allow": [
       "WebSearch",
       "WebFetch",
-      "Read(./workspace/**)",
-      "Edit(./workspace/**)",
+      "Read(/workspace/**)",
+      "Edit(/workspace/**)",
       "Agent(researcher)",
       "Agent(critic)",
       "Agent(verifier)",

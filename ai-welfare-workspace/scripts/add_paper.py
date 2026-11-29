@@ -140,6 +140,9 @@ def main(argv):
               "- Check quotes against the original: conversion can garble tables, equations and footnotes.\n\n---\n\n")
     out.write_text(header + text + "\n", encoding="utf-8")
     print(f"Added {out.relative_to(ROOT)} ({len(text.split())} words).")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import normalize_corpus   # cleaned copies for grep (ligatures, hyphenation), same line numbers
+    print(normalize_corpus.refresh())
     return 0
 
 

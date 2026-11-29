@@ -14,6 +14,10 @@ unclear, choose the most sensible reading and say which you chose. Work as you w
 **Earlier progress on it** (build on this rather than redoing it):
 {progress}
 
+If that progress says what's left is the person's to do (apply, install, decide, run something) and they haven't
+done it yet, don't redo or extend the work: check briefly, record progress with a note that starts "still waiting
+for you:" and says what, and stop. Items get two runs a week, so a waiting item costs little this way.
+
 **When you finish:**
 1. Write the result to `workspace/backlog/results/{id}-{date}.md`. Start with three lines: what you did, what you
    found or made, and what's left. Put any drafts where they'd normally go (e.g. `workspace/drafts/`), and link them.

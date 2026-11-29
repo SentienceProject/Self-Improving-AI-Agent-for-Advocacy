@@ -152,7 +152,9 @@ Other things worth knowing:
 - **Papers.** `workspace/corpus/` holds papers Claude can quote exactly. Ask *"find good open-access papers on
   octopus sentience and add the best ones"* (`/add-papers`): Claude proposes a list, you pick, it downloads and
   converts them (`scripts/search_papers.py` searches OpenAlex, Semantic Scholar, arXiv and Europe PMC). Only
-  legally free copies; the corpus stays on your computer.
+  legally free copies; the corpus stays on your computer. Claude searches cleaned copies in
+  `workspace/corpus/normalized/` (`scripts/normalize_corpus.py` fixes broken ligatures and line-end hyphens that
+  make grep miss words, keeping line numbers). They're updated whenever papers are added.
 - **From Zotero.** Export a collection as BibTeX with "Export Files" ticked, then ask Claude to import it (or
   run `python3 scripts/import_zotero.py <folder>`). Each paper with a PDF goes into the corpus with its title,
   authors, year and DOI.

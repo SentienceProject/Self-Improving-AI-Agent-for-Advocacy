@@ -241,7 +241,8 @@ def add_hook_and_rules(folder):
     """The guard hook and the ask rules, in the folder's .claude/settings.local.json (kept by setup.py)."""
     local = Path(folder) / ".claude" / "settings.local.json"
     d = json.loads(local.read_text()) if local.exists() else {}
-    hook = {"matcher": f"mcp__{NAME}__.*", "hooks": [{"type": "command", "command": f"python3 {GUARD}"}]}
+    hook = {"matcher": f"mcp__{NAME}__.*",
+            "hooks": [{"type": "command", "command": f"python3 {GUARD}", "onFailure": "block"}]}
     pre = d.setdefault("hooks", {}).setdefault("PreToolUse", [])
     pre[:] = [h for h in pre if h.get("matcher") != hook["matcher"]] + [hook]
     ask = d.setdefault("permissions", {}).setdefault("ask", [])
