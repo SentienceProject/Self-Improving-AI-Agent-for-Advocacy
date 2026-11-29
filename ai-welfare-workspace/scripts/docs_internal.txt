@@ -6,7 +6,7 @@
 .claude/hooks/context_nudge.py   # "the /clear tip" in README's folder map
 .claude/hooks/guard_paths.py   # helper module for the guards
 .claude/hooks/harness_url_guard.py   # hardened plumbing; described in scripts/harness_urls.py
-.claude/hooks/transcript_guard.py   # hardened plumbing; its docstring says what it refuses
+.claude/hooks/transcript_guard.py   # hardened plumbing; scripts/transcript_rules.py says what it refuses
 .claude/hooks/preflight.py   # "the preflight" in README's folder map and hardened-mode section
 .claude/hooks/run_log.py   # "logs" in README's folder map
 .claude/hooks/save_returns.py   # "saved helper outputs" in README's safety table
@@ -16,6 +16,7 @@ scripts/fix_index_paths.py   # one-off repair for old search indexes
 scripts/fix_index_pdf_sources.py   # one-off repair for old search indexes
 scripts/harness_urls.py   # helper module (routes to the eval harness through the published copy)
 scripts/rule_paths.py   # helper module (permission-rule paths)
+scripts/transcript_rules.py   # helper module (which transcript folders hardened sessions read)
 scripts/style.py   # helper module (terminal colours)
 techwatch/scripts/outcome.py   # helper module for techwatch.py
 .claude/hooks/docs_pending.py   # described in docs_sync.py and README (Tech watch)

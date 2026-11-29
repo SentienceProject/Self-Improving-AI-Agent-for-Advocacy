@@ -68,11 +68,22 @@ def transcripts_dir(folder=None):
     return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(folder or HERE))
 
 
-def repo_memory_dir():
-    """memory/ of the repository around this workspace, where Claude Code may keep the repository's shared
-    auto-memory (this workspace's own transcripts folder, when there's no repository around it)."""
-    root = next((d for d in (HERE, *HERE.parents) if (d / ".git").exists()), None)
-    return transcripts_dir(root) / "memory" if root and root != HERE else transcripts_dir() / "memory"
+def expand_readable(obj):
+    """The layer with each "{{TRANSCRIPTS_READABLE}}" list entry replaced by the transcript folders hardened Bash may
+    read (scripts/transcript_rules.py: everything but eval runs and the maintainer's sessions, as they are now)."""
+    if isinstance(obj, dict):
+        return {k: expand_readable(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        out = []
+        for x in obj:
+            if x == "{{TRANSCRIPTS_READABLE}}":
+                sys.path.insert(0, str(HERE / "scripts"))
+                from transcript_rules import readable_folders
+                out += readable_folders(HERE)
+            else:
+                out.append(expand_readable(x))
+        return out
+    return obj
 
 
 def repo_git_dir():
@@ -110,8 +121,8 @@ def fill(obj):
     """The layer with {{WORKSPACE}}, {{HOME}} and {{HARNESS}} (the eval harness beside this workspace in the
     repository) replaced by real paths, and {{HARNESS_RULE}} by the harness's path in permission-rule form.
     {{REPO_GIT}} and {{REPO_GIT_RULE}} become the repository's git folder when its history holds the harness;
-    otherwise the entries that use them are left out. {{TRANSCRIPTS}} is this workspace's own folder of session
-    transcripts, and {{REPO_MEMORY}} the repository's shared auto-memory folder (see transcripts_dir)."""
+    otherwise the entries that use them are left out. A "{{TRANSCRIPTS_READABLE}}" list entry becomes the
+    transcript folders hardened Bash may read (expand_readable)."""
     harness = find_harness() or HERE.parent / "ai-welfare-eval-harness"
     sys.path.insert(0, str(HERE / "scripts"))
     from rule_paths import rule_path   # permission rules want "//c/Users/..." on Windows, "//home/..." elsewhere
@@ -119,12 +130,10 @@ def fill(obj):
     if git_dir is None:
         obj = drop_marked(obj, "{{REPO_GIT")
     text = (json.dumps(obj).replace("{{WORKSPACE}}", HERE.as_posix()).replace("{{HOME}}", Path.home().as_posix())
-            .replace("{{TRANSCRIPTS}}", transcripts_dir().as_posix())
-            .replace("{{REPO_MEMORY}}", repo_memory_dir().as_posix())
             .replace("{{HARNESS_RULE}}", rule_path(harness)).replace("{{HARNESS}}", harness.as_posix()))
     if git_dir is not None:
         text = text.replace("{{REPO_GIT_RULE}}", rule_path(git_dir)).replace("{{REPO_GIT}}", git_dir.as_posix())
-    return json.loads(text)
+    return expand_readable(json.loads(text))
 
 
 def merge(dst, src, replaced=None, path=()):

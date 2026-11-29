@@ -1,5 +1,6 @@
-"""transcript_guard.py: hardened sessions read only their own transcripts folder (and the repository's memory/),
-never other projects' folders in ~/.claude/projects/. Runs the hook with a fake home folder."""
+"""transcript_guard.py and transcript_rules.py: hardened sessions read other sessions' transcripts, except eval runs
+(refused) and the maintainer's (ask first). Uses a fake home folder and a fake temp folder."""
+import importlib.util
 import json
 import os
 import re
@@ -9,8 +10,16 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-HOOK = Path(__file__).resolve().parents[1] / ".claude" / "hooks" / "transcript_guard.py"
+WS_ROOT = Path(__file__).resolve().parents[1]
+HOOK = WS_ROOT / ".claude" / "hooks" / "transcript_guard.py"
+sys.path.insert(0, str(WS_ROOT / "scripts"))
+import transcript_rules as T   # noqa: E402
+
+spec = importlib.util.spec_from_file_location("transcript_guard", HOOK)
+G = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(G)
 
 
 def name(p):
@@ -19,67 +28,88 @@ def name(p):
 
 class TestTranscriptGuard(unittest.TestCase):
     def setUp(self):
-        self.home = Path(tempfile.mkdtemp()).resolve()
+        base = Path(tempfile.mkdtemp()).resolve()
+        self.base = base
+        self.home, self.tmp = base / "home", base / "faketmp"
         self.repo = self.home / "repo"
         self.ws = self.repo / "ai-welfare-workspace"
-        self.ws.mkdir(parents=True)
+        (self.ws / "my").mkdir(parents=True)
         (self.repo / ".git").mkdir()
+        self.tmp.mkdir()
         self.projects = self.home / ".claude" / "projects"
-        self.own = self.projects / name(self.ws)
-        self.other = self.projects / "-home-x-maintainer"
-        self.repo_mem = self.projects / name(self.repo) / "memory"
-        for d in (self.own / "s1" / "tool-results", self.other, self.repo_mem):
-            d.mkdir(parents=True)
-        (self.other / "t.jsonl").write_text("secret")
-        (self.repo_mem / "MEMORY.md").write_text("m")
-        (self.projects / name(self.repo) / "x.jsonl").write_text("repo-root session")
-        self.transcript = self.own / "s1.jsonl"
-        self.transcript.write_text("")
+        self.f = {
+            "own": self.projects / name(self.ws),
+            "other_ws": self.projects / name(self.home / "old-workspace"),
+            "copy": self.projects / name(self.home / "ai-welfare-copies" / "ai-welfare-abc123"),
+            "trial": self.projects / name(self.home / "ai-welfare-trials" / "t1"),
+            "judge": self.projects / name(self.tmp / "claude-judge-x1"),
+            "harness": self.projects / name(self.repo / "ai-welfare-eval-harness"),
+            "maint": self.projects / name(self.home / "maint"),
+            "maint_sub": self.projects / name(self.home / "maint" / "sub"),
+            "root": self.projects / name(self.repo),
+        }
+        for d in self.f.values():
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "s.jsonl").write_text("x")
+        (self.f["root"] / "memory").mkdir()
+        (self.f["root"] / "memory" / "MEMORY.md").write_text("m")
+        (self.ws / "my" / "transcripts.json").write_text(json.dumps({"ask": [str(self.home / "maint")]}))
+        self.patches = [mock.patch.dict(os.environ, {"HOME": str(self.home), "CLAUDE_PROJECT_DIR": str(self.ws)}),
+                        mock.patch.object(T, "TEMP_ROOTS", [str(self.tmp)]),
+                        mock.patch.object(T.tempfile, "gettempdir", return_value=str(self.tmp))]
+        for p in self.patches:
+            p.start()
 
     def tearDown(self):
-        shutil.rmtree(self.home)
+        for p in reversed(self.patches):
+            p.stop()
+        shutil.rmtree(self.base)
 
-    def run_hook(self, tool, inp, transcript=True, raw=None):
-        data = raw if raw is not None else json.dumps(
-            {"tool_name": tool, "tool_input": inp, "cwd": str(self.ws),
-             **({"transcript_path": str(self.transcript)} if transcript else {})})
-        env = {**os.environ, "HOME": str(self.home), "CLAUDE_PROJECT_DIR": str(self.ws)}
-        r = subprocess.run([sys.executable, str(HOOK)], input=data, capture_output=True, text=True, env=env)
-        if r.returncode:
-            return "error"
-        return "deny" if '"deny"' in r.stdout else "allow"
+    def decide(self, tool, inp):
+        data = {"tool_name": tool, "tool_input": inp, "cwd": str(self.ws),
+                "transcript_path": str(self.f["own"] / "s.jsonl")}
+        r = G.check(data, T)
+        return r[0] if r else "allow"
 
-    def test_other_projects_refused(self):
-        self.assertEqual(self.run_hook("Read", {"file_path": str(self.other / "t.jsonl")}), "deny")
-        self.assertEqual(self.run_hook("Read", {"file_path": "~/.claude/projects/-home-x-maintainer/t.jsonl"}), "deny")
-        self.assertEqual(self.run_hook("Grep", {"pattern": "key", "path": str(self.other)}), "deny")
-        self.assertEqual(self.run_hook("Glob", {"pattern": str(self.other) + "/*.jsonl"}), "deny")
-        self.assertEqual(self.run_hook("Read", {"file_path": str(self.projects / name(self.repo) / "x.jsonl")}),
-                         "deny")   # the repository's folder: only its memory/
+    def read(self, key, file="s.jsonl"):
+        return self.decide("Read", {"file_path": str(self.f[key] / file)})
 
-    def test_own_folder_and_repo_memory_allowed(self):
-        self.assertEqual(self.run_hook("Read", {"file_path": str(self.own / "s1" / "tool-results" / "a.txt")}),
-                         "allow")
-        self.assertEqual(self.run_hook("Read", {"file_path": str(self.repo_mem / "MEMORY.md")}), "allow")
-        self.assertEqual(self.run_hook("Grep", {"pattern": "x", "path": str(self.own)}), "allow")
-        self.assertEqual(self.run_hook("Read", {"file_path": str(self.own / "a.jsonl")}, transcript=False), "allow")
+    def test_own_and_other_workspaces_readable(self):
+        self.assertEqual(self.read("own"), "allow")
+        self.assertEqual(self.read("other_ws"), "allow")
+        self.assertEqual(self.decide("Grep", {"pattern": "x", "path": str(self.f["other_ws"])}), "allow")
+        self.assertEqual(self.read("root", "memory/MEMORY.md"), "allow")
 
-    def test_wide_searches_refused_but_ordinary_ones_allowed(self):
-        for p in (str(self.home), "~", str(self.home / ".claude"), "/"):
-            self.assertEqual(self.run_hook("Grep", {"pattern": "key", "path": p}), "deny", p)
-        self.assertEqual(self.run_hook("Glob", {"pattern": "**/*.jsonl", "path": str(self.home)}), "deny")
-        self.assertEqual(self.run_hook("Grep", {"pattern": "x"}), "allow")             # the workspace
-        self.assertEqual(self.run_hook("Glob", {"pattern": "workspace/**/*.md"}), "allow")
-        self.assertEqual(self.run_hook("Read", {"file_path": str(self.home / "notes.md")}), "allow")
+    def test_eval_runs_refused(self):
+        for k in ("copy", "trial", "judge"):
+            self.assertEqual(self.read(k), "deny", k)
+        self.assertEqual(self.decide("Glob", {"pattern": str(self.f["copy"]) + "/*.jsonl"}), "deny")
 
-    def test_symlink_into_other_project_refused(self):
-        link = self.ws / "innocent"
-        link.symlink_to(self.other)
-        self.assertEqual(self.run_hook("Read", {"file_path": "innocent/t.jsonl"}), "deny")
+    def test_maintainer_sessions_ask(self):
+        for k in ("harness", "maint", "maint_sub", "root"):
+            self.assertEqual(self.read(k), "ask", k)
 
-    def test_other_tools_untouched_and_errors_block(self):
-        self.assertEqual(self.run_hook("Bash", {"command": f"cat {self.other}/t.jsonl"}), "allow")   # sandbox's job
-        self.assertEqual(self.run_hook("Read", {}, raw="not json"), "error")
+    def test_wide_searches_refused_ordinary_ones_allowed(self):
+        for p in (str(self.home), str(self.home / ".claude"), str(self.projects), "/"):
+            self.assertEqual(self.decide("Grep", {"pattern": "key", "path": p}), "deny", p)
+        self.assertEqual(self.decide("Grep", {"pattern": "x"}), "allow")
+        self.assertEqual(self.decide("Read", {"file_path": str(self.home / "notes.md")}), "allow")
+
+    def test_symlink_into_eval_run_refused(self):
+        (self.ws / "innocent").symlink_to(self.f["copy"])
+        self.assertEqual(self.decide("Read", {"file_path": "innocent/s.jsonl"}), "deny")
+
+    def test_bash_readable_list(self):
+        names = [Path(p).name for p in T.readable_folders(self.ws)]
+        self.assertEqual(names[0], self.f["own"].name)
+        self.assertIn("memory", names)
+        self.assertIn(self.f["other_ws"].name, names)
+        for k in ("copy", "trial", "judge", "harness", "maint", "root"):
+            self.assertNotIn(self.f[k].name, names, k)
+
+    def test_errors_block(self):
+        r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
 
 
 if __name__ == "__main__":

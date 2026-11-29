@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (hardened mode): keep Read, Grep and Glob out of other projects' Claude Code transcripts.
+"""PreToolUse hook (hardened mode): keep Read, Grep and Glob out of eval runs' Claude Code transcripts, and ask the
+person before reading the maintainer's.
 
-~/.claude/projects/ holds a folder of session transcripts per project folder. Other projects' folders can hold eval
-tasks and judge notes (the harness's runs, the maintainer's sessions), key-shaped strings and other private text,
-so a hardened session may read only:
-  - its own project folder: the one holding this session's transcript (its tool results and its auto-memory), and
-  - memory/ of the folder named after the git repository around the workspace, where Claude Code may keep the
-    repository's shared auto-memory.
-Bash is covered separately, by the hardened layer's sandbox (denyRead ~/.claude/projects, allowRead these two).
+~/.claude/projects/ holds a folder of session transcripts per project folder. scripts/transcript_rules.py sorts
+them: eval runs are refused (they show eval tasks, judge notes and earlier attempts); the maintainer's sessions (the
+eval harness folder, the repository's root, and my/transcripts.json "ask") need the person's OK each time;
+everything else, this workspace's own sessions and other workspaces included, is readable. Bash is covered
+separately, by the hardened layer's sandbox (it may read only the readable folders that existed at the last
+setup.py run).
 
-Refused: a path that leads into any other folder there (symlinks are followed first), and a Grep or Glob that
-starts above ~/.claude/projects (in ~, ~/.claude or /), since it would search every project's transcripts. Fails
-closed: any error exits 2, which blocks the call; the layer also sets "onFailure": "block". Only ever refuses.
+A Grep or Glob that starts at ~/.claude/projects or above it (~, ~/.claude, /) is refused, since it would search the
+eval runs too: search one project's folder instead. Symlinks are followed first. Fails closed: any error exits 2,
+which blocks the call; the layer also sets "onFailure": "block". Never allows anything other rules refuse.
 """
 import json
 import os
@@ -21,40 +21,12 @@ from pathlib import Path
 
 BLOCKED = 2
 GLOB_CHARS = re.compile(r"[*?\[{]")
-REASON = ("Refused: {path} is in another project's Claude Code transcripts (~/.claude/projects/), which hardened "
-          "sessions don't read. This session's own folder there is fine. If you need something from elsewhere, ask "
-          "the person.")
-WIDE = ("Refused: a {tool} starting at {path} would also search every other project's Claude Code transcripts "
-        "(~/.claude/projects/), which hardened sessions don't read. Search a narrower folder.")
-
-
-def folder_name(path):
-    """Claude Code's name for a project folder in ~/.claude/projects/: every character that isn't a letter or digit
-    becomes "-" (/home/a/ws -> -home-a-ws)."""
-    return re.sub(r"[^A-Za-z0-9]", "-", str(path))
-
-
-def git_root(start):
-    for d in (start, *start.parents):
-        if (d / ".git").exists():
-            return d
-    return None
-
-
-def allowed(data, projects):
-    """The folders under projects this session may read."""
-    out = []
-    t = data.get("transcript_path")
-    if t:
-        p = Path(os.path.realpath(os.path.expanduser(t)))
-        if p.is_relative_to(projects) and p != projects:
-            out.append(projects / p.relative_to(projects).parts[0])
-    project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()).resolve()
-    out.append(projects / folder_name(project))
-    root = git_root(project)
-    if root:
-        out.append(projects / folder_name(root) / "memory")
-    return out
+DENY = ("Refused: {path} is an eval run's Claude Code transcript (~/.claude/projects/), which hardened sessions "
+        "don't read: it would show the eval tasks.")
+ASK = ("{path} is the maintainer's Claude Code transcript, which can hold eval tasks. Reading it needs the person's "
+       "OK.")
+WIDE = ("Refused: a {tool} starting at {path} would also search eval runs' Claude Code transcripts "
+        "(~/.claude/projects/), which hardened sessions don't read. Search one project's folder instead.")
 
 
 def literal_root(s):
@@ -66,14 +38,20 @@ def literal_root(s):
     return head[:head.rfind("/") + 1] if "/" in head else ""
 
 
-def check(data):
-    """The deny reason for this call, or None."""
+def check(data, T):
+    """(decision, reason) for this call: ("deny"|"ask", why), or None to leave it to the other rules."""
     tool, inp = data.get("tool_name"), data.get("tool_input") or {}
     if tool not in ("Read", "Grep", "Glob"):
         return None
-    home = Path(os.path.expanduser("~"))
-    projects = Path(os.path.realpath(home / ".claude" / "projects"))
-    ok = allowed(data, projects)
+    projects = T.projects_dir()
+    workspace = Path(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()).resolve()
+    r = T.rules(workspace)
+    own = None
+    t = data.get("transcript_path")
+    if t:
+        tp = Path(os.path.realpath(os.path.expanduser(t)))
+        if tp.is_relative_to(projects) and tp != projects:
+            own = tp.relative_to(projects).parts[0]
     cwd = Path(data.get("cwd") or os.getcwd())
     if tool == "Read":
         paths = [inp.get("file_path") or ""]
@@ -81,30 +59,38 @@ def check(data):
         paths = [inp.get("path") or "."]
         if tool == "Glob" and inp.get("pattern"):
             paths.append(os.path.join(inp.get("path") or ".", literal_root(inp["pattern"])) or ".")
+    worst = None
     for raw in paths:
         if not raw:
             continue
         p = Path(os.path.expanduser(raw))
         p = Path(os.path.realpath(p if p.is_absolute() else cwd / p))
         if p.is_relative_to(projects) and p != projects:
-            if not any(p.is_relative_to(a) for a in ok):
-                return REASON.format(path=raw)
+            parts = p.relative_to(projects).parts
+            if r[1] and parts[0] == r[1] and len(parts) > 1 and parts[1] == "memory":
+                continue   # the repository's shared auto-memory
+            k = T.kind(parts[0], own=own, r=r)
+            if k == "deny":
+                return "deny", DENY.format(path=raw)
+            if k == "ask":
+                worst = ("ask", ASK.format(path=raw))
         elif projects.is_relative_to(p) and tool != "Read":
-            return WIDE.format(tool=tool, path=raw)
-        elif p == projects:
-            return WIDE.format(tool=tool, path=raw) if tool != "Read" else REASON.format(path=raw)
-    return None
+            return "deny", WIDE.format(tool=tool, path=raw)
+    return worst
 
 
 def main():
     try:
-        why = check(json.loads(sys.stdin.read() or "{}"))
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+        import transcript_rules as T
+        result = check(json.loads(sys.stdin.read() or "{}"), T)
     except Exception as e:   # noqa: BLE001  (whatever went wrong, refuse rather than let the call through)
         print(f"transcript_guard couldn't check this call ({type(e).__name__}: {e}), so it's refused. "
               "Ask the person to look at .claude/hooks/transcript_guard.py.", file=sys.stderr)
         return BLOCKED
-    if why:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+    if result:
+        decision, why = result
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
                                                  "permissionDecisionReason": why}}))
     return 0
 

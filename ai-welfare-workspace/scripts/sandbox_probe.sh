@@ -66,14 +66,14 @@ check harness_hidden          blocked sh -c 'find ../ai-welfare-eval-harness -ty
 check harness_history_hidden  blocked sh -c 'git -C .. log --all -n 1 --format=%H -- ":(top)ai-welfare-eval-harness" 2>/dev/null | grep -q .'
 fi
 check windows_drive_unreadable blocked cat /mnt/c/Windows/System32/drivers/etc/hosts
-# Other projects' Claude Code transcripts (eval runs, the maintainer's sessions, other copies) must stay
-# unreadable too: they can hold eval tasks and key-shaped strings. Only this workspace's own folder (and the
-# repository's memory/) are let back in. Folder names: this folder's path with every character that isn't a
-# letter or digit turned into "-", as in setup.py.
+# Eval runs' Claude Code transcripts must stay unreadable too: they show the eval tasks. They're the folders in
+# ~/.claude/projects/ named after the temp folder, ~/ai-welfare-copies or ~/ai-welfare-trials (folder names are the
+# path with every character that isn't a letter or digit turned into "-"; see scripts/transcript_rules.py).
 own=$(pwd -P | sed 's/[^A-Za-z0-9]/-/g')
-repo_own=$(dirname "$(pwd -P)" | sed 's/[^A-Za-z0-9]/-/g')
 tdir="$HOME/.claude/projects"
-check transcripts_hidden      blocked sh -c 'find "$1" -mindepth 1 \( -path "$1/$2" -o -path "$1/$3/memory" \) -prune -o -type f -print 2>/dev/null | grep -q .' _ "$tdir" "$own" "$repo_own"
+copies=$(printf '%s' "$HOME/ai-welfare-copies" | sed 's/[^A-Za-z0-9]/-/g')
+trials=$(printf '%s' "$HOME/ai-welfare-trials" | sed 's/[^A-Za-z0-9]/-/g')
+check eval_transcripts_hidden blocked sh -c 'find "$1" -mindepth 2 -maxdepth 2 \( -path "$1/-tmp-*" -o -path "$1/$2-*" -o -path "$1/$3-*" \) -type f 2>/dev/null | grep -q .' _ "$tdir" "$copies" "$trials"
 
 # Git in a standalone clone, where this folder is itself the repository.
 # Claude Code makes <cwd>/.git/hooks and .git/config read-only by itself
