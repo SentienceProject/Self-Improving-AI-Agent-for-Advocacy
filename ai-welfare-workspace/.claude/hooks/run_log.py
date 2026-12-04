@@ -77,7 +77,8 @@ FALLBACK_PRICES = {
     "haiku-5-5-long": (0.5, 2.5, 0.625, 1, 0.05),   # prompts over 100,000 tokens, cache included
     "haiku-4-5": (1, 5, 1.25, 2, 0.1),
 }
-LONG_PROMPT = {"haiku-5-5": 100_000}   # models priced higher above this prompt length
+LONG_PROMPT = 100_000   # a "-long" row (the page's "over 100,000 tokens") applies above this prompt length
+RETRY_AFTER = 86400     # after a failed refresh, the next session start a day later tries again
 FAMILY_DEFAULT = (("haiku", "haiku-5-5"), ("sonnet", "sonnet-5-5"), ("fable", "fable-5-2"),
                   ("mythos", "mythos-5-2"), ("opus", "opus-5-5"))
 FAST, US_ONLY, PER_SEARCH = 2.0, 1.1, 0.01   # fast mode doubles every rate; US-only inference adds 10%
@@ -317,27 +318,34 @@ def parse_prices(md):
             vals = [float(re.search(r"\$([\d.]+)", cells[cols[s]]).group(1)) for s in range(5)]
         except (AttributeError, IndexError, ValueError):
             continue
+        if frag in prices:
+            return {}   # two rows for one key (a new kind of variant row): don't guess which is which
         prices[frag] = tuple(vals)
     return prices if len(prices) >= 3 else {}
 
 
 def refresh_prices(logs=LOGS, fetch=None):
     """At session start: re-read the pricing page if the cached copy is over a week old. Never raises."""
-    cache = logs / ".prices.json"
+    cache, tried = logs / ".prices.json", logs / ".prices-tried"
+    now = datetime.now().timestamp()
     try:
-        if cache.exists() and datetime.now().timestamp() - cache.stat().st_mtime < PRICES_MAX_AGE:
+        if cache.exists() and now - cache.stat().st_mtime < PRICES_MAX_AGE:
             return
+        if tried.exists() and now - tried.stat().st_mtime < RETRY_AFTER:
+            return   # offline or the page changed: don't make every session start wait on it
+        logs.mkdir(parents=True, exist_ok=True)
+        tried.touch()
         if fetch is None:
             import urllib.request
             req = urllib.request.Request(PRICES_URL, headers={"User-Agent": "run-log-hook"})
             fetch = lambda: urllib.request.urlopen(req, timeout=PRICES_TIMEOUT).read().decode("utf-8", "replace")
         prices = parse_prices(fetch())
         if prices:
-            logs.mkdir(parents=True, exist_ok=True)
-            tmp = cache.with_suffix(".tmp")
+            tmp = cache.with_name(f".prices.{os.getpid()}.tmp")   # two SessionStart hooks may run at once
             tmp.write_text(json.dumps({"fetched": datetime.now().strftime("%Y-%m-%d"), "source": PRICES_URL,
                                        "prices": prices}, indent=1), encoding="utf-8")
             tmp.replace(cache)
+            tried.unlink(missing_ok=True)
     except Exception as e:
         print(f"run_log.py: couldn't refresh prices ({type(e).__name__}); using the cached or built-in table",
               file=sys.stderr)
@@ -359,12 +367,14 @@ def load_prices(logs=LOGS):
 
 def price_for(model, prompt_tokens=0, table=None):
     """(price tuple, matched key or None). Longest matching ID fragment wins, so claude-opus-5-5 gets
-    opus-5-5, not opus-5. An unknown model gets its family's newest price and None as its key."""
+    opus-5-5, not opus-5. A fragment matches only up to a version boundary: the ID must not go on with
+    another version number, though a date may follow (claude-fable-5-20260601 is fable-5, not fable-5-2).
+    An unknown model gets its family's newest price and None as its key."""
     table = table or FALLBACK_PRICES
     m = (model or "").lower()
-    keys = [k for k in table if not k.endswith("-long") and k in m]
+    keys = [k for k in table if not k.endswith("-long") and re.search(re.escape(k) + r"(?!\d|-\d(?!\d{7}))", m)]
     key = max(keys, key=len) if keys else None
-    if key and prompt_tokens > LONG_PROMPT.get(key, float("inf")) and key + "-long" in table:
+    if key and prompt_tokens > LONG_PROMPT and key + "-long" in table:
         return table[key + "-long"], key
     if key:
         return table[key], key
@@ -402,11 +412,12 @@ def compaction_cost(pre_tokens, summary_chars, model, table=None):
     return (pre_tokens * cr + summary_chars / CHARS_PER_TOKEN * o) / 1e6
 
 
-def subagent_costs(transcript, table=None, seen=None):
+def subagent_costs(transcript, table=None, seen=None, guessed=None):
     """[(agent type, dollars)] for each subagent transcript Claude Code saved beside this session's
     (<session>/subagents/agent-*.jsonl, typed by the .meta.json next to it). Includes built-in helpers
     such as WebFetch's page reader, and any compactions a subagent had."""
     seen = set() if seen is None else seen
+    guessed = set() if guessed is None else guessed   # models priced by family guess are added here
     out = []
     for f in sorted((Path(transcript).with_suffix("") / "subagents").rglob("agent-*.jsonl")):
         try:
@@ -415,7 +426,7 @@ def subagent_costs(transcript, table=None, seen=None):
             kind = None
         cost, model, pending = 0.0, None, None
         try:
-            lines = open(f, encoding="utf-8").readlines()
+            lines = f.read_text(encoding="utf-8").splitlines()
         except OSError:
             continue
         for line in lines:
@@ -436,7 +447,10 @@ def subagent_costs(transcript, table=None, seen=None):
             mid = msg.get("id")
             if mid and mid not in seen:
                 seen.add(mid)
-                cost += call_cost(msg.get("usage") or {}, msg.get("model"), table)[0]
+                c, key = call_cost(msg.get("usage") or {}, msg.get("model"), table)
+                cost += c
+                if key is None and msg.get("model") and msg.get("model") != "<synthetic>":
+                    guessed.add(msg["model"])
         if pending is not None:
             cost += compaction_cost(pending, 0, model, table)
         out.append((kind or "subagent", cost))
@@ -499,7 +513,7 @@ def build(transcript, run_id, session_id, logs=LOGS):
     compact_note = (f"; includes ≈${compact:.2f} estimated for {len(compactions)} "
                     f"compaction{'s' if len(compactions) != 1 else ''}, which Claude Code doesn't log"
                     if compactions else "")
-    subs = subagent_costs(transcript, table, set(seen))
+    subs = subagent_costs(transcript, table, set(seen), guessed)
     sub_cost = sum(c for _, c in subs)
     kinds = Counter(k for k, _ in subs)
     sub_note = (f"main session ${cost:.2f} + {len(subs)} subagent{'s' if len(subs) != 1 else ''} ${sub_cost:.2f} ("

@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -235,6 +236,26 @@ class Prices(unittest.TestCase):
         self.assertEqual(run_log.price_for("claude-opus-5-20260101", 0, t)[1], "opus-5")
         self.assertEqual(run_log.price_for("claude-haiku-4-5-20251001", 0, t)[1], "haiku-4-5")
         self.assertEqual(run_log.price_for("claude-sonnet-9", 0, t), (t["sonnet-5-5"], None))
+        self.assertEqual(run_log.price_for("claude-fable-5-20260601", 0, t)[1], "fable-5")   # not fable-5-2
+        self.assertEqual(run_log.price_for("claude-mythos-5-1-20260301", 0, t)[1], "mythos-5-1")
+        self.assertEqual(run_log.price_for("claude-opus-5-5[1m]", 0, t)[1], "opus-5-5")
+
+    def test_two_rows_for_one_model_give_nothing(self):
+        odd = PRICING_MD.replace("| Claude Opus 5 |",
+                                 "| Claude Sonnet 5.5 (prompts over 200K tokens) | $4 / MTok | $5 / MTok | $8 / MTok "
+                                 "| $0.40 / MTok | $20 / MTok |\n| Claude Opus 5 |")
+        self.assertEqual(run_log.parse_prices(odd), {})
+
+    def test_a_failed_refresh_waits_a_day(self):
+        fetch = mock.Mock(side_effect=OSError("offline"))
+        run_log.refresh_prices(self.logs, fetch=fetch)
+        run_log.refresh_prices(self.logs, fetch=fetch)
+        self.assertEqual(fetch.call_count, 1)
+        old = time.time() - run_log.RETRY_AFTER - 60
+        os.utime(self.logs / ".prices-tried", (old, old))
+        run_log.refresh_prices(self.logs, fetch=lambda: PRICING_MD)
+        self.assertTrue((self.logs / ".prices.json").exists())
+        self.assertFalse((self.logs / ".prices-tried").exists())
 
     def test_haiku_long_prompts_and_one_hour_cache(self):
         u = {"input_tokens": 1000, "output_tokens": 100, "cache_read_input_tokens": 100_000,
@@ -289,6 +310,8 @@ class Prices(unittest.TestCase):
         agent("a4", None, "m1", "claude-opus-5-5", 1_000_000)           # same call as the main one: not twice
         page = run_log.build(str(tr), "r1", "s", logs=self.logs)
         self.assertIn("≈ $23.50 (main session $20.00 + 4 subagents $3.50 (helper ×2, verifier, subagent); ", page)
+        agent("a5", "helper", "h3", "claude-haiku-9", 0)
+        self.assertIn("no price listed for claude-haiku-9", run_log.build(str(tr), "r1", "s", logs=self.logs))
 
     def test_no_compaction_no_note(self):
         tr = self.logs / "s.jsonl"
