@@ -181,7 +181,7 @@ def ask_claude(prompt):
     sys.path.insert(0, str(TW / "scripts"))
     import techwatch
     with tempfile.TemporaryDirectory(prefix="tw-criteria-") as d:
-        r = subprocess.run([techwatch.claude_bin(), "-p", "--model", "sonnet", "--setting-sources", "",
+        r = subprocess.run([techwatch.claude_bin(), "-p", "--model", "sonnet", "--effort", "high", "--setting-sources", "",
                             "--tools", "", "--strict-mcp-config", "--max-budget-usd", str(CLAUDE_BUDGET),
                             "--output-format", "json"], input=prompt, cwd=d, capture_output=True, text=True,
                            timeout=900)

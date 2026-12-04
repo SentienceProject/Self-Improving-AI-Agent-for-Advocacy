@@ -235,6 +235,7 @@ def run(scheduled=False):
     sfile = OUT / ".settings.json"
     sfile.write_text(json.dumps(settings(), indent=1), encoding="utf-8")
     cmd = [claude, "-p", "--model", str(cfg.get("followups_model", "sonnet")),
+           "--effort", str(cfg.get("followups_effort", "high")),   # --setting-sources "" drops the project's effortLevel
            "--max-budget-usd", str(cfg.get("followups_cap_usd", 0.5)), "--settings", str(sfile),
            "--setting-sources", "", "--permission-mode", "dontAsk", "--tools", "Read,Glob,Grep",
            "--strict-mcp-config", "--output-format", "json"]
