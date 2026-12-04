@@ -2038,6 +2038,24 @@ def plan_ok(stop):
 
 
 def advance(pid, why, stop, blocked=False):
+    """advance_steps, in the test's own task set when its state.json names one ("task_set": "tasks-animals"; set
+    by hand, for a change that only animal-advocacy tasks exercise). Otherwise the harness's task set."""
+    ts = state(pid).get("task_set")
+    if not ts or ts == H.TASKS.name:
+        return advance_steps(pid, why, stop, blocked)
+    old = os.environ.get("HARNESS_TASKS")
+    os.environ["HARNESS_TASKS"] = ts
+    try:
+        with task_set(ts):
+            return advance_steps(pid, why, stop, blocked)
+    finally:
+        if old is None:
+            os.environ.pop("HARNESS_TASKS", None)
+        else:
+            os.environ["HARNESS_TASKS"] = old
+
+
+def advance_steps(pid, why, stop, blocked=False):
     """Run the next steps. False when waiting (on usage, or runs not finished); blocked: usage is known to be
     out, so only the steps that don't spend Claude usage (judge, report) go ahead."""
     st = state(pid)
