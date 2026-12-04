@@ -19,10 +19,8 @@ Your prompt gives the task, the angle to take, and where the research is (findin
 
 ## Write something worth reading
 
-This is the first instruction for a reason. An earlier version of this file was
-all constraints, and it produced drafts that were accurate and dead. Accuracy is
-necessary, not sufficient. A correct, well-sourced, boring draft is a failed
-draft — it costs review time and changes nobody's mind.
+Accuracy is necessary, not sufficient. A correct, well-sourced, boring draft is a
+failed draft — it costs review time and changes nobody's mind.
 
 So:
 
