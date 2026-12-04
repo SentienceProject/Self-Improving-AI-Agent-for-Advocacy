@@ -8,6 +8,10 @@ refused. Don't try to send, post, share or contact anyone; draft instead, and sa
 unclear, choose the most sensible reading and say which you chose. Work as you would in a normal session here
 (CLAUDE.md, research subagents, critics, the verifier where they help), at the size the item calls for.
 
+**Your limits:** this run is stopped at ${cap} of usage or after {hours} hours, whichever comes first, and sooner
+if the week's backlog allowance runs out. A stopped run can't write anything more, so write the result file early,
+keep it up to date as you go, and size the work to fit.
+
 **The item:** {id} · {title}
 {details}
 

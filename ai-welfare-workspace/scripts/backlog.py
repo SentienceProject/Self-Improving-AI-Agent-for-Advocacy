@@ -41,7 +41,7 @@ session start, where Claude asks you. No answer keeps the plan. Answers from the
 
 Each item runs as a normal workspace session (CLAUDE.md, subagents, critics, verifier) with no one to ask:
 anything that would ask you first is refused, so it can't send, post or share. Results go to workspace/backlog/
-results/, never over your drafts, and the next session start (and your phone, if notifications are on) says so.
+results/, never over your drafts, and the next session start says so.
 """
 import argparse
 import hashlib
@@ -719,13 +719,18 @@ def claude_bin():
     return None
 
 
-def prompt_for(i):
+ITEM_HOURS = 3   # a backlog session is stopped after this long
+
+
+def prompt_for(i, cap=None):
     today = date.today().isoformat()
+    cap = num(settings(), "most usage per item ($)") if cap is None else cap
     prog = progress_for(i["id"])
     tpl = (HERE / "scripts" / "backlog_prompt.md").read_text(encoding="utf-8")
     return (tpl.replace("{id}", i["id"]).replace("{date}", today).replace("{title}", i["title"])
             .replace("{details}", i["details"] or "(none)")
-            .replace("{progress}", "\n".join(prog) if prog else "(none)"))
+            .replace("{progress}", "\n".join(prog) if prog else "(none)")
+            .replace("{cap}", f"{cap:g}").replace("{hours}", str(ITEM_HOURS)))
 
 
 def stop_proc(p):
@@ -744,7 +749,7 @@ def stop_proc(p):
         pass
 
 
-def watch(p, caps, limit=3 * 3600):
+def watch(p, caps, limit=ITEM_HOURS * 3600):
     """Wait for the session, checking usage every CHECK_EVERY seconds. (stdout, why it was stopped or None)."""
     start, out = time.time(), ""
     while True:
@@ -754,7 +759,7 @@ def watch(p, caps, limit=3 * 3600):
         except subprocess.TimeoutExpired:
             pass
         u = usage(tries=1)   # unreadable for a moment: carry on (the per-item cap still holds)
-        why = (over(u, caps) if u else None) or ("it ran for 3 hours" if time.time() - start > limit else None)
+        why = (over(u, caps) if u else None) or (f"it ran for {ITEM_HOURS} hours" if time.time() - start > limit else None)
         if why:
             stop_proc(p)
             try:
@@ -772,14 +777,15 @@ def run_item(i, s, caps=None):
         return False
     caps = caps or limits(s, "normal")
     before = len(progress_for(i["id"]))
-    cmd = [claude, "-p", "--permission-mode", "dontAsk", "--max-budget-usd", str(num(s, "most usage per item ($)")),
+    cap = num(s, "most usage per item ($)")
+    cmd = [claude, "-p", "--permission-mode", "dontAsk", "--max-budget-usd", str(cap),
            "--output-format", "json"]
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     env["AI_WELFARE_BACKLOG_RUN"] = i["id"]
     log(f"{i['id']}: start ({i['title'][:80]})")
     stopped = None
     prompt = DIR / f".prompt-{i['id']}.md"
-    prompt.write_text(prompt_for(i), encoding="utf-8")
+    prompt.write_text(prompt_for(i, cap), encoding="utf-8")
     try:
         with open(prompt, encoding="utf-8") as fin:
             p = subprocess.Popen(cmd, stdin=fin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=HERE, env=env,
@@ -871,14 +877,6 @@ def cmd_run(a, scheduled=False):
         LOCK.unlink(missing_ok=True)
     if ran:
         update_state(lambda st: st.setdefault("unseen", []).extend(x for x in ran if x not in st["unseen"]))
-        try:
-            import notify
-            cfg = notify.load()
-            if notify.ready(cfg):
-                notify.send("Backlog", f"Backlog runs finished: {', '.join(ran)}. Results: workspace/backlog/",
-                            tags="inbox_tray", cfg=cfg)
-        except Exception:   # noqa: BLE001  a notification failing doesn't matter
-            pass
     if not scheduled:
         print(f"Ran {', '.join(ran)}." if ran else "Nothing ran (see workspace/backlog/.log).")
     return 0

@@ -469,8 +469,8 @@ full, unattended workspace sessions.
   session sees a short version of the list at the start: when its work finishes an item it marks it done, and when
   it does part of one it records that in `PROGRESS.md`, so a later backlog run builds on it instead of starting over.
 - **Safety:** nobody is there to approve anything, so anything that would ask you first is refused: backlog runs
-  can't send, post or share. Results go to `workspace/backlog/results/`, and the next session start (and your phone,
-  if notifications are on) tells you. Items older than three weeks wait until you say `keep` or `drop`.
+  can't send, post or share. Results go to `workspace/backlog/results/`, and the next session start tells you.
+  Items older than three weeks wait until you say `keep` or `drop`.
 - It needs the eval harness beside the workspace (that's how usage is read), and Claude Code must trust the
   workspace folder (open `claude` there once and accept); otherwise nothing runs, and `status` says why.
 

@@ -571,6 +571,12 @@ class TestBacklog(unittest.TestCase):
         self.assertIn("Don't try to send, post, share", p)
         self.assertNotIn("{", p.split("**When you finish:**")[0])
 
+    def test_prompt_states_the_usage_cap_and_time_limit(self):
+        self.cli("add", "Draft a letter to the council")
+        item = self.B.parse()[0]
+        self.assertIn("stopped at $15 of usage or after 3 hours", self.B.prompt_for(item))
+        self.assertIn("stopped at $7.5 of usage", self.B.prompt_for(item, 7.5))
+
 
 if __name__ == "__main__":
     unittest.main()
