@@ -577,6 +577,12 @@ class TestBacklog(unittest.TestCase):
         self.assertIn("stopped at $15 of usage or after 3 hours", self.B.prompt_for(item))
         self.assertIn("stopped at $7.5 of usage", self.B.prompt_for(item, 7.5))
 
+    def test_braces_in_the_item_are_left_alone(self):
+        self.cli("add", "Fix the {hours} placeholder", "--details", "it shows {cap} and {date}")
+        p = self.B.prompt_for(self.B.parse()[0])
+        self.assertIn("Fix the {hours} placeholder", p)
+        self.assertIn("it shows {cap} and {date}", p)
+
 
 if __name__ == "__main__":
     unittest.main()

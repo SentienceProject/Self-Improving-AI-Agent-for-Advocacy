@@ -727,10 +727,10 @@ def prompt_for(i, cap=None):
     cap = num(settings(), "most usage per item ($)") if cap is None else cap
     prog = progress_for(i["id"])
     tpl = (HERE / "scripts" / "backlog_prompt.md").read_text(encoding="utf-8")
-    return (tpl.replace("{id}", i["id"]).replace("{date}", today).replace("{title}", i["title"])
-            .replace("{details}", i["details"] or "(none)")
-            .replace("{progress}", "\n".join(prog) if prog else "(none)")
-            .replace("{cap}", f"{cap:g}").replace("{hours}", str(ITEM_HOURS)))
+    vals = {"id": i["id"], "date": today, "title": i["title"], "details": i["details"] or "(none)",
+            "progress": "\n".join(prog) if prog else "(none)", "cap": f"{cap:g}", "hours": str(ITEM_HOURS)}
+    # one pass, so braces in the item's own text are never filled in
+    return re.sub(r"\{(" + "|".join(vals) + r")\}", lambda m: vals[m[1]], tpl)
 
 
 def stop_proc(p):
