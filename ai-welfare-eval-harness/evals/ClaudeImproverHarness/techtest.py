@@ -2037,22 +2037,37 @@ def plan_ok(stop):
     return not over
 
 
+class own_task_set:
+    """Inside a with-block, H.TASKS (and HARNESS_TASKS, for child processes) is the test's own task set when its
+    state.json names one ("task_set": "tasks-animals"; set by hand, for a change that only animal-advocacy tasks
+    exercise). Otherwise nothing changes. Everything that loads a test's tasks goes through this."""
+    def __init__(self, pid):
+        ts = state(pid).get("task_set")
+        self.ts = ts if ts and ts != H.TASKS.name else None
+        if self.ts and not (H.EVALS / self.ts).is_dir():
+            raise ValueError(f"{pid}: state.json names task set {ts!r}, but there is no evals/{ts}")
+
+    def __enter__(self):
+        if self.ts:
+            self.old_env = os.environ.get("HARNESS_TASKS")
+            os.environ["HARNESS_TASKS"] = self.ts
+            self.inner = task_set(self.ts)
+            self.inner.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        if self.ts:
+            self.inner.__exit__(*exc)
+            if self.old_env is None:
+                os.environ.pop("HARNESS_TASKS", None)
+            else:
+                os.environ["HARNESS_TASKS"] = self.old_env
+
+
 def advance(pid, why, stop, blocked=False):
-    """advance_steps, in the test's own task set when its state.json names one ("task_set": "tasks-animals"; set
-    by hand, for a change that only animal-advocacy tasks exercise). Otherwise the harness's task set."""
-    ts = state(pid).get("task_set")
-    if not ts or ts == H.TASKS.name:
+    """advance_steps, in the test's own task set if it names one (own_task_set)."""
+    with own_task_set(pid):
         return advance_steps(pid, why, stop, blocked)
-    old = os.environ.get("HARNESS_TASKS")
-    os.environ["HARNESS_TASKS"] = ts
-    try:
-        with task_set(ts):
-            return advance_steps(pid, why, stop, blocked)
-    finally:
-        if old is None:
-            os.environ.pop("HARNESS_TASKS", None)
-        else:
-            os.environ["HARNESS_TASKS"] = old
 
 
 def advance_steps(pid, why, stop, blocked=False):
@@ -2157,7 +2172,8 @@ def cmd_tick(a):
                 # A deeper look at the same test: keep the plan, the arms and the runs made so far, and add repeats.
                 print(f"  {pid}: a deeper test: every task now runs {CFG.get('deep_reps', 3)} times; the runs "
                       "already made are kept", flush=True)
-                set_reps(plan, H.load_tasks(), pid)
+                with own_task_set(pid):
+                    set_reps(plan, H.load_tasks(), pid)
                 plan.pop("noise", None)
                 jsave(pid, "plan.json", plan)
                 redo(pid, "judge")
@@ -2600,7 +2616,8 @@ def redo(pid, step, keep_arm_runs=False):
         (sdir(a.id) / "objections.json").unlink(missing_ok=True)
     if i <= STEPS.index("noise") and (plan := jload(a.id, "plan.json")) and plan.get("tasks"):
         plan.pop("noise", None)   # otherwise step_noise sees its old result and returns at once
-        set_reps(plan, H.load_tasks(), a.id)
+        with own_task_set(pid):
+            set_reps(plan, H.load_tasks(), pid)
         jsave(a.id, "plan.json", plan)
     if i <= STEPS.index("judge"):
         st["outcome"] = None
