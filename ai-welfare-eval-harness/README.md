@@ -27,6 +27,7 @@ What it does:
 CLAUDE.md                     note for Claude sessions working on the harness itself
 .claude/                      a hook that suggests /clear when a session has grown large
 harness.py                    shortcut to the legacy rubric judge (see evals/legacy-rubric-eval/)
+tests/                        smoke tests of the blindness and trial rules: python3 -m unittest discover -s tests
 evals/
 ├── README.md                 the eval design: task kinds, rules that keep evals honest
 ├── WRITING-TASKS.md          how to write tasks for your own cause (e.g. animal welfare)

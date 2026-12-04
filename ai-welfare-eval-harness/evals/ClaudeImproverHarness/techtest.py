@@ -890,7 +890,7 @@ def apply_bundle(trial, pid):
         if ch.get("action") == "edit":
             # exact replacements, applied to the copy's file as it is (frozen for this test): an edit fits a file
             # edited since staging as long as its text is still there exactly once, so no merge is needed
-            new, why = apply_edits(f.read_text(encoding="utf-8") if f.is_file() else "", ch.get("edits"))
+            new, why = apply_edit_steps(f.read_text(encoding="utf-8") if f.is_file() else "", ch.get("edits"))
             if new is None:
                 problems.append(f"[{i}] {rel}: {why}: re-stage it (techwatch.py stage {pid})")
                 continue
@@ -924,7 +924,7 @@ def apply_bundle(trial, pid):
     return problems
 
 
-def apply_edits(old, edits):
+def apply_edit_steps(old, edits):
     """A staged "edit" step's replacements made in order, as tech watch's review.py edited() does: (text, None), or
     (None, why it can't be)."""
     if not isinstance(edits, list) or not edits:
