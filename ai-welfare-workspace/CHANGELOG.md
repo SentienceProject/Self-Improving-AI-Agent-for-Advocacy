@@ -6,6 +6,10 @@ number means something you set up may need redoing, and the entry says what.
 
 ## Unreleased
 
+- **Paper search by meaning.** `scripts/search_papers.py --source openalex-sem` searches OpenAlex by meaning
+  rather than keywords, so `/add-papers` also finds papers that use other words for the topic ("model welfare",
+  "digital minds", "moral patiency"). Paste a key paper's abstract as the query (up to 2,000 characters) to find
+  work like it. It's part of `--source all`. Short, ambiguous queries can drift to loosely related papers.
 - **Backlog: quiet hours and a question before the reset.** New settings in `my/backlog.md`: `Quiet hours:` (e.g.
   `00:00-06:00`; new items start only then, so runs don't take usage while you work), `Most of each 5-hour session
   (%):` (90 as before, now yours to change) and `Ask me the day before the reset:` (yes). The day before the reset

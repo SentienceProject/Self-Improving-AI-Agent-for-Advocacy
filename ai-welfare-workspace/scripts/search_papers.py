@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """Search scholarly indexes for papers and print a short list (step 1 of /add-papers).
 
-    python3 scripts/search_papers.py "<query>" [--source openalex|s2|arxiv|europepmc|all] [--n 10]
+    python3 scripts/search_papers.py "<query>" [--source openalex|openalex-sem|s2|arxiv|europepmc|all] [--n 10]
                                                [--from-year 2018] [--sort relevance|cited]
 
 Prints, for each hit: title, first authors, year, venue, citation count, DOI, whether it's open access and the
 best free link (an arXiv HTML or PMC page when there is one), and the start of the abstract. Nothing is saved.
 - openalex (default): matches title and abstract only (not full text, which buries the topic in loosely related
   papers), so put the topic's key terms in the query.
+- openalex-sem: OpenAlex by meaning (embeddings of title, abstract and venue), so it also finds papers that use
+  other words for the topic ("model welfare", "digital minds", "moral patiency"). Use it when the wording varies,
+  or paste a key paper's abstract as the query (up to 2,000 characters) to find work like it. Its top hits can
+  drift to loosely related papers; --sort cited doesn't apply.
 - s2: Semantic Scholar. It rate-limits anonymous use; if it says so, wait a minute or use another source.
 - arxiv: preprints; every hit is free to read.
 - europepmc: biology and medicine, including PubMed Central full texts.
-- all: each of the above, with duplicates (same DOI or title) merged.
+- all: each of the above, with duplicates (same DOI or title) merged. OpenAlex's free daily budget is shared by
+  everyone on the same network (about 100 queries a day); if it runs out, its sources fail until the next day.
 Runs inside Claude Code's sandbox, which lets it reach only these research sites. Uses no AI and sends only the
 query.
 
@@ -29,6 +34,7 @@ import xml.etree.ElementTree as ET
 UA = "ai-welfare-workspace-search_papers/1.0 (research use)"
 TIMEOUT = 30
 MAX_QUERY = 300
+MAX_QUERY_SEM = 2000     # OpenAlex truncates semantic queries here
 ABSTRACT_CHARS = 300
 
 
@@ -64,6 +70,10 @@ def arxiv_html(url_or_id):
 
 # --- sources -------------------------------------------------------------------------------------------------
 
+OPENALEX_FIELDS = ("title,doi,publication_year,authorships,cited_by_count,open_access,primary_location,"
+                   "best_oa_location,abstract_inverted_index,type")
+
+
 def openalex(q, n, from_year, sort):
     filt = [f"title_and_abstract.search:{q.replace(',', ' ')}"]
     if from_year:
@@ -71,12 +81,25 @@ def openalex(q, n, from_year, sort):
     params = {
         "filter": ",".join(filt),
         "per-page": n,
-        "select": "title,doi,publication_year,authorships,cited_by_count,open_access,primary_location,"
-                  "best_oa_location,abstract_inverted_index,type",
+        "select": OPENALEX_FIELDS,
     }
     if sort == "cited":
         params["sort"] = "cited_by_count:desc"
     data = json.loads(get("https://api.openalex.org/works?" + urllib.parse.urlencode(params)))
+    return openalex_rows(data, "openalex")
+
+
+def openalex_sem(q, n, from_year, sort):
+    params = {"search.semantic": q, "per-page": n, "select": OPENALEX_FIELDS}
+    if from_year:   # from_publication_date isn't allowed with semantic search; publication_year is
+        params["filter"] = f"publication_year:>{from_year - 1}"
+    if sort == "cited":
+        print("[openalex-sem] ranks by meaning only; --sort cited is ignored for it.", file=sys.stderr)
+    data = json.loads(get("https://api.openalex.org/works?" + urllib.parse.urlencode(params)))
+    return openalex_rows(data, "openalex-sem")
+
+
+def openalex_rows(data, source):
     out = []
     for w in data.get("results", []):
         inv = w.get("abstract_inverted_index") or {}
@@ -92,7 +115,7 @@ def openalex(q, n, from_year, sort):
             "n_authors": len(w.get("authorships") or []),
             "venue": venue, "cited": w.get("cited_by_count"), "doi": bare_doi(w.get("doi")),
             "oa": oa.get("is_oa"), "link": link, "type": w.get("type"),
-            "abstract": " ".join(word for _, word in words), "source": "openalex",
+            "abstract": " ".join(word for _, word in words), "source": source,
         })
     return out
 
@@ -164,7 +187,7 @@ def europepmc(q, n, from_year, sort):
     return out
 
 
-SOURCES = {"openalex": openalex, "s2": s2, "arxiv": arxiv, "europepmc": europepmc}
+SOURCES = {"openalex": openalex, "openalex-sem": openalex_sem, "s2": s2, "arxiv": arxiv, "europepmc": europepmc}
 
 
 # --- output --------------------------------------------------------------------------------------------------
@@ -203,8 +226,11 @@ def main(argv=None):
     ap.add_argument("--sort", choices=["relevance", "cited"], default="relevance")
     a = ap.parse_args(argv)
     q = a.query.strip()
-    if not q or len(q) > MAX_QUERY:
-        print(f"The query must be 1-{MAX_QUERY} characters.", file=sys.stderr)
+    limit = MAX_QUERY_SEM if a.source == "openalex-sem" else MAX_QUERY
+    if not q or len(q) > limit:
+        more = (f" (up to {MAX_QUERY_SEM} with --source openalex-sem, e.g. a pasted abstract)"
+                if limit == MAX_QUERY else "")
+        print(f"The query must be 1-{limit} characters{more}.", file=sys.stderr)
         return 2
     if not 1 <= a.n <= 25:
         print("--n must be between 1 and 25.", file=sys.stderr)

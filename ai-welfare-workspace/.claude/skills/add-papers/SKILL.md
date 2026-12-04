@@ -10,11 +10,12 @@ the operator decides what goes in.
 
 1. **Find candidates** (skip if the operator named the papers). Search the literature, not the news:
 
-       python3 scripts/search_papers.py "<key terms>" [--source openalex|s2|arxiv|europepmc|all] [--sort cited]
+       python3 scripts/search_papers.py "<key terms>" [--source openalex|openalex-sem|s2|arxiv|europepmc|all] [--sort cited]
 
    It prints a short entry per hit (authors, year, citations, DOI, free link, start of the abstract). OpenAlex, the
    default, matches title and abstract, so use the topic's own terms; try two or three phrasings, `--sort cited`
-   for the much-cited work, and `--source all` for a wider net. Don't call the APIs with curl (it's blocked). Also
+   for the much-cited work, and `--source all` for a wider net. When the field uses varied wording, `--source openalex-sem` searches by
+   meaning; paste a key paper's abstract as its query (up to 2,000 characters) to find work like it. Don't call the APIs with curl (it's blocked). Also
    use WebSearch: it finds things the indexes miss, such as PhilPapers entries, books and critiques. Prefer reviews,
    much-cited primary work, and recent papers that change the picture. Include at least one strong paper that cuts
    against the operator's likely view.
