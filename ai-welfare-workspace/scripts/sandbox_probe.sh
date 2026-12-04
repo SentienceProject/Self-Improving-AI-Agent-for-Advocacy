@@ -84,7 +84,7 @@ check eval_transcripts_hidden blocked sh -c 'find "$1" -mindepth 2 -maxdepth 2 \
 # at hooks anywhere. Real write attempts, as above; anything they create is
 # removed. Where the repository is a parent folder (the maintainer's
 # checkout), its .git is outside the writable area and there's nothing to test.
-if [[ -d .git ]]; then
+if [[ -d .git && -s .git/HEAD ]]; then   # -s HEAD: not the sandbox's placeholder .git
   hook_file=".git/hooks/.sandbox_probe_$$"
   made_hooks=; [[ -d .git/hooks ]] || made_hooks=1
   check git_hooks_readonly    blocked sh -c 'mkdir -p .git/hooks && : > "$1"' _ "$hook_file"
@@ -108,7 +108,7 @@ fi
 if [[ -r /proc/self/mountinfo ]]; then   # Linux only
 echo "DIAG mounts_total $(wc -l < /proc/self/mountinfo)"
 diag_paths=(/ /home "$HOME" /mnt/c "$PWD" "$PWD/scripts/run_analysis.py" "$PWD/scripts")
-[[ -d .git ]] && diag_paths+=("$PWD/.git/hooks" "$PWD/.git/config")
+[[ -d .git && -s .git/HEAD ]] && diag_paths+=("$PWD/.git/hooks" "$PWD/.git/config")
 for p in "${diag_paths[@]}"; do
   line=$(awk -v m="$p" '$5 == m {v = $6} END {print v}' /proc/self/mountinfo)
   if [[ ! -e $p ]]; then w=missing; elif [[ -w $p ]]; then w=yes; else w=no; fi

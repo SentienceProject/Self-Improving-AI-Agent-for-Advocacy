@@ -35,6 +35,7 @@ class TestTranscriptGuard(unittest.TestCase):
         self.ws = self.repo / "ai-welfare-workspace"
         (self.ws / "my").mkdir(parents=True)
         (self.repo / ".git").mkdir()
+        (self.repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
         self.tmp.mkdir()
         self.projects = self.home / ".claude" / "projects"
         self.f = {
@@ -106,6 +107,16 @@ class TestTranscriptGuard(unittest.TestCase):
         self.assertIn(self.f["other_ws"].name, names)
         for k in ("copy", "trial", "judge", "harness", "maint", "root"):
             self.assertNotIn(self.f[k].name, names, k)
+
+    def test_sandbox_placeholder_git_ignored(self):
+        # Claude Code's sandbox can leave an empty .git (no HEAD) in the workspace: the repository stays the parent.
+        for d in ("info", "worktrees", "remotes", "branches"):
+            (self.ws / ".git" / d).mkdir(parents=True)
+        (self.ws / ".git" / "config.worktree").write_text("")
+        self.assertEqual(self.read("root"), "ask")
+        names = [Path(p).name for p in T.readable_folders(self.ws)]
+        self.assertIn("memory", names)
+        self.assertNotIn(self.f["root"].name, names)
 
     def test_errors_block(self):
         r = subprocess.run([sys.executable, str(HOOK)], input="not json", capture_output=True, text=True)

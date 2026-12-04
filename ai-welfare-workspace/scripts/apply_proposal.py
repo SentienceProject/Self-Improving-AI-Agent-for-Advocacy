@@ -142,7 +142,9 @@ def apply(proposal_id: str):
     live.write_text(new_text, encoding="utf-8")
     print(f"\nWrote {target}")
 
-    if (ROOT / ".git").exists():
+    from transcript_rules import is_git_dir   # same test as the transcript guard: not the sandbox's placeholder
+    if is_git_dir(ROOT / ".git"):              # .git (no HEAD, or an empty one), which would send git up to the
+                                              # parent repository
         git("add", target)
         msg = f"self-edit: {target} ({proposal_id})\n\n{meta['rationale'].strip()}"
         commit = git("commit", "-m", msg)

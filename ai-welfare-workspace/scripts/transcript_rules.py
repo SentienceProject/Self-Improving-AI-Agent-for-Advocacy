@@ -34,8 +34,20 @@ def projects_dir():
     return Path(os.path.realpath(Path.home() / ".claude" / "projects"))
 
 
+def is_git_dir(dot_git):
+    """A real repository's .git: a folder with a HEAD file, or a "gitdir:" file (worktree, submodule). Claude Code's
+    sandbox can leave placeholder folders named .git (hooks, config, worktrees, ... but no HEAD) in a working folder
+    that isn't the repository's root; those don't count."""
+    try:
+        if dot_git.is_dir():
+            return (dot_git / "HEAD").is_file() and (dot_git / "HEAD").stat().st_size > 0
+        return dot_git.is_file() and dot_git.read_text(encoding="utf-8", errors="replace").startswith("gitdir:")
+    except OSError:
+        return False
+
+
 def git_root(start):
-    return next((d for d in (start, *start.parents) if (d / ".git").exists()), None)
+    return next((d for d in (start, *start.parents) if is_git_dir(d / ".git")), None)
 
 
 def _covers(names):
