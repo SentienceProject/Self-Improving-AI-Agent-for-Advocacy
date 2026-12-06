@@ -195,6 +195,9 @@ def main(a):
     if os.environ.get("CLAUDE_CODE_REMOTE") == "true":   # a cloud copy: its own saves are commits, so merge instead
         sys.exit(subprocess.run([sys.executable, str(ROOT / "scripts" / "cloud.py"), "update",
                                  *(["--check"] if "--check" in a else [])]).returncode)
+    if (ROOT / ".advocacy-plugin.json").exists():   # set up by the plugin: never touch a git repository around it
+        sys.exit("This workspace was set up from the advocacy plugin, which updates it: ask Claude to update the "
+                 "workspace (the plugin's update skill).")
     if not in_git():
         sys.exit("This copy isn't a git clone, so it can't update itself. Download the new version and copy your my/ "
                  "and workspace/ folders into it.")

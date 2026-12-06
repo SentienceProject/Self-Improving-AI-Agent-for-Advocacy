@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """SessionStart hook: a few lines for the person, never for Claude, about things that need them.
 
-- First run: point at setup.
+- First run: set up casual mode quietly if setup never ran. In the person's first session (however setup ran), tell
+  Claude so it welcomes them, asks the profile questions and offers the optional extras by short name (once; not in
+  headless sessions).
 - Tech watch: changes ready to decide or being tested, changes it applied for you (with how to undo them), a
   missing schedule (or, if you start scans yourself, a scan that's due), and any problem with the last run.
 - Eval harness checkups: once when one starts, and once when it finishes (with its verdict).
 - Eval harness judges disagreeing (outside judges vs peers) on an eval, test or checkup: once each, with how
   long any change it would bring waits.
 - Updates: whether the workspace's upstream has new commits (checked at most once a day, 5 s timeout; only for a
-  git clone with an upstream branch), or, at most once a week, that it hasn't had any in 60 days.
+  git clone with an upstream branch), or, at most once a week, that it hasn't had any in 60 days. When there are
+  some, Claude is told too (at most once a day), so it can offer to run the update.
 
 - Cloud sessions (claude.ai/code): re-applies the ask-first rules (scripts/cloud.py start), says where work is saved
   and whether updates are available. The web app doesn't show these lines to the person, so there they go to Claude,
@@ -218,6 +221,8 @@ def stale_lines():
 
 
 def update_lines():
+    if (ROOT / ".advocacy-plugin.json").exists():   # set up by the plugin, whose own hook offers its updates
+        return []
     try:   # the workspace may be the repository or a folder inside it; no git at all means no updates
         inside = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--is-inside-work-tree"], capture_output=True,
                                 text=True, timeout=5).stdout.strip() == "true"
@@ -244,23 +249,101 @@ def update_lines():
     n = last.get("behind", 0)
     if not n:
         return stale_lines()
-    return [f"Updates to this workspace are available ({n} new commit(s)). Get them: ! python3 scripts/update.py   "
-            "(your files in my/ and workspace/ aren't touched)"] if n else []
+    if not headless() and time.time() - last.get("offered", 0) > 20 * 3600:   # Claude offers at most once a day
+        UPDATES.append(n)
+        CHECK.write_text(json.dumps({**last, "offered": time.time()}), encoding="utf-8")
+    return [f"Updates to this workspace are available ({n} new commit(s)). Ask Claude to get them, or run: "
+            "! python3 scripts/update.py   (your files in my/ and workspace/ aren't touched)"]
+
+
+UPDATES = []   # set by update_lines(): new commits Claude should offer to fetch this session (main tells it)
+
+
+def update_note(n):
+    """What Claude is told when updates are waiting, so the person never needs the terminal for them."""
+    try:
+        mode = json.loads((ROOT / "my" / ".setup-state.json").read_text(encoding="utf-8")).get("mode", "casual")
+    except (OSError, ValueError):
+        mode = "casual"
+    how = ("In hardened mode you can't run it yourself (the repository's git folder is closed to you), so give them "
+           "the line to type:  ! python3 scripts/update.py" if mode == "hardened" else
+           "If they say yes, run  python3 scripts/update.py  outside the sandbox (it rewrites the workspace's own files, "
+           "which the sandbox keeps read-only, and uses git and github.com), so Claude Code asks them first. Then tell them in a few lines what it "
+           "printed, including any lines about changes on trial or files it kept a backup of, and that the changes take "
+           "full effect from their next session.")
+    return (f"Updates to the workspace are available ({n} new commit(s)). Near the start of your first reply, ask the "
+            "person in one line whether they'd like you to get them now (their files in my/ and workspace/ aren't "
+            f"touched). {how} If they say no or don't answer, don't ask again this session.")
+
+
+WELCOMED = ROOT / "my" / ".welcomed"   # Claude has welcomed the person once (whoever ran setup)
 
 
 def first_run():
-    """Never set up (the short way: download and open): set up casual mode quietly, so the ask-first rules exist."""
+    """Never set up (opened without running setup.py first): set up casual mode quietly, so the ask-first rules
+    exist. The profile questions are then Claude's (CLAUDE.md), and the extras are a conversation (setup-extras)."""
     if (ROOT / "my" / ".setup-state.json").exists():
         return []
     r = subprocess.run([sys.executable, str(ROOT / "setup.py")], stdin=subprocess.DEVNULL, capture_output=True,
                        text=True, timeout=60)
     if r.returncode:
-        return ["First time here? Run  ! python3 setup.py  (a minute), or just tell Claude about your work."]
-    return ["Welcome! The workspace set itself up in casual mode, with its ask-first rules (before sending, "
-            "posting, reading key files or changing its own instructions). They take effect right away; if Claude "
-            "ever does one of those without asking, start a new session (/exit, then claude) and please report it. "
-            "For the full setup (tech watch, phone notifications, bringing in what other AI tools know about you), "
-            "run  python3 setup.py  in a terminal in this folder."]
+        return ["First time here? The workspace couldn't set itself up. Run  ! python3 setup.py  (a minute), or "
+                "just tell Claude about your work."]
+    return ["Welcome! The workspace set itself up, with its ask-first rules (before sending, posting, reading key "
+            "files or changing its own instructions). Say hello: Claude will ask three short questions about your "
+            "work, and you can ask it what else it can set up."]
+
+
+def extras_brief():
+    """The optional extras' short names, from setup.py (one list for setup, the session start and Claude)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ws_setup", ROOT / "setup.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.extras_brief()
+
+
+def more_status():
+    try:
+        return json.loads((ROOT / "my" / ".more-setup.json").read_text(encoding="utf-8")).get("status")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def first_session():
+    """The person's first session here: set up, never welcomed, no drafts yet and no earlier sessions in this folder.
+    Someone who used the workspace before this check existed is marked as welcomed quietly instead."""
+    import re
+    if WELCOMED.exists() or not (ROOT / "my" / ".setup-state.json").exists():
+        return False
+    outbox = ROOT / "workspace" / "outbox"
+    transcripts = Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(ROOT))
+    # Earlier sessions here count as use, except in a folder the advocacy plugin set up: its setup chat ran here.
+    plugin = (ROOT / ".advocacy-plugin.json").exists()
+    used = (outbox.is_dir() and any(q.is_file() and not q.name.startswith(".") for q in outbox.iterdir())) or \
+        (not plugin and transcripts.is_dir() and len(list(transcripts.glob("*.jsonl"))) > 1)   # > 1: this one's
+    if used:
+        WELCOMED.write_text("welcomed\n", encoding="utf-8")
+        return False
+    return True
+
+
+def first_session_note():
+    """What Claude is told in the person's first session (once, then my/.welcomed is written)."""
+    note = ("This is the person's first session in this workspace. In your first reply, welcome them in a sentence or "
+            "two. If their profile still has its placeholder lines, ask the profile questions as CLAUDE.md says, "
+            "and mention they can skip them: if they import their AI chats, you can fill the profile in from those. "
+            "Until they make their own ethics file (/my-ethics, about 10 minutes, or drafted from imported chats), "
+            "drafts follow the project creator's ethics: say so in one line.")
+    if more_status() not in ("done", "declined"):
+        try:
+            brief = extras_brief()
+        except Exception:
+            brief = ""
+        if brief:
+            note += (f" Then ask, in one line, whether they'd like to set up any optional extras, listing them by "
+                     f"these short names only: {brief}. If they pick any, use the setup-extras skill.")
+    return note + " Keep it short; don't list other features."
 
 
 def setup_lines():
@@ -282,10 +365,9 @@ def setup_lines():
         more = json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         more = {}
-    if more.get("status") == "later" and more.get("remind", "") <= date.today().isoformat():
-        out.append("More setup options are waiting: the safety mode (casual or hardened), your paper corpus, and "
-                   "using sessions from your phone (/rc), and a backlog for leftover weekly usage. Run  python3 setup.py --more  in a terminal, or ask Claude "
-                   "to walk you through them.")
+    if more.get("status") == "later" and more.get("remind") and more["remind"] <= date.today().isoformat():
+        out.append(f"Optional extras, whenever you want them: {extras_brief()}. Ask Claude \"what else can you set "
+                   "up?\", or run  python3 setup.py --more  in a terminal.")
         if not headless():
             f.write_text(json.dumps({**more, "status": "reminded"}), encoding="utf-8")
     return out
@@ -364,17 +446,26 @@ def main():
             lines += part()
         except Exception:
             pass
-    if lines:
-        out = {"systemMessage": "\n".join(lines)}
-        if cloud:   # the web app doesn't show systemMessage, so Claude relays it
-            out["hookSpecificOutput"] = {
-                "hookEventName": "SessionStart",
-                "additionalContext": "Session-start notes from the workspace. The person can't see these: in your "
-                                     "first reply, pass on briefly, in your own words, any that need them (updates, "
-                                     "warnings, waiting results); skip routine ones.\n- " + "\n- ".join(lines)}
+    context = []
+    if cloud and lines:   # the web app doesn't show systemMessage, so Claude relays it
+        context.append("Session-start notes from the workspace. The person can't see these: in your first reply, "
+                       "pass on briefly, in your own words, any that need them (updates, warnings, waiting "
+                       "results); skip routine ones.\n- " + "\n- ".join(lines))
+    try:
+        if not headless() and first_session():
+            context.append(first_session_note())
+            WELCOMED.write_text("welcomed\n", encoding="utf-8")
+    except Exception:
+        pass
+    if UPDATES and not cloud:   # cloud sessions relay the update line above, and update with cloud.py
+        context.append(update_note(UPDATES[0]))
+    if lines or context:
+        out = {"systemMessage": "\n".join(lines)} if lines else {}
+        if context:
+            out["hookSpecificOutput"] = {"hookEventName": "SessionStart", "additionalContext": "\n\n".join(context)}
         print(json.dumps(out), flush=True)
-        mark_seen()
-
+        if lines:
+            mark_seen()
 
 if __name__ == "__main__":
     try:

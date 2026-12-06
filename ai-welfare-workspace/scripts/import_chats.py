@@ -310,8 +310,8 @@ def main(argv=None):
         by[NAMES[w["source"]]] = by.get(NAMES[w["source"]], 0) + 1
     print(S.ok(f"Brought in {len(written)} conversation(s): " + ", ".join(f"{n} from {s}" for s, n in by.items()) +
                ".") + f"\nIndex: my/imports/chat-history-INDEX.md ({total} in all). Next, in a Claude session, type /import-context:"
-          "\nClaude reads the index, opens the chats that matter for your work, and suggests what to remember, "
-          "asking before it saves anything.")
+          "\nClaude reads the index, opens the chats that matter for your work, and drafts your profile, ethics, "
+          "writing style and memory from them, asking before it saves anything.")
     return 0
 
 

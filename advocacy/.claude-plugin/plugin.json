@@ -1,0 +1,9 @@
+{
+  "name": "advocacy",
+  "displayName": "Advocacy workspace",
+  "description": "A research, writing and fact-checking assistant for people working on the welfare of animals, digital minds and other neglected beings. Sets the full workspace up in a folder you choose, and keeps it updated. Nothing is sent without your OK.",
+  "author": { "name": "SentienceProject" },
+  "homepage": "https://github.com/SentienceProject/Self-Improving-AI-Agent-for-Advocacy",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "keywords": ["advocacy", "animal welfare", "AI welfare", "research", "writing"]
+}

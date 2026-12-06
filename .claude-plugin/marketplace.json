@@ -6,6 +6,11 @@
   },
   "plugins": [
     {
+      "name": "advocacy",
+      "source": "./advocacy",
+      "description": "The full advocacy workspace: research, drafting and fact-checking for people working on the welfare of animals, digital minds and other neglected beings. Sets itself up in a folder you choose and keeps itself updated; nothing is sent without your OK."
+    },
+    {
       "name": "fact-check",
       "source": "./fact-check",
       "description": "Fact-check a draft: links, DOIs, arXiv IDs and quotes, then an independent verifier compares each claim with its source."

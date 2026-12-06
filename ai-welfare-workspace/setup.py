@@ -8,7 +8,7 @@
     python3 setup.py --status      show the current mode and what's set up; change nothing
     python3 setup.py --reapply     only re-apply the current mode's rules to .claude/settings.local.json, quietly
                                    (cloud sessions run this at the start: that file isn't kept between them)
-    python3 setup.py --more        the optional extras: safety mode, your paper corpus, using sessions from your phone
+    python3 setup.py --more        the optional extras, as a menu (pick the ones you want; Claude can also set them up)
     python3 setup.py --ask-outside-models     ask before each call Claude makes to an outside model (off by default;
                                               --no-ask-outside-models turns it off again)
 
@@ -25,10 +25,11 @@ Your changes are kept in my/permissions.json and survive updates and mode switch
 workspace's rules in Claude Code's /permissions also sticks: setup.py notices and remembers it.
 
 What it does:
-  1. creates your own files in my/ (profile.md, techwatch.md) if they don't exist yet, asking a few questions:
-     your work, how tech watch runs and whether ready changes apply automatically, phone notifications for
-     follow-ups, and bringing in what other AI tools know about you (my/imports/, then /import-context). It never
-     schedules anything itself: the commands are listed at the end. Then it offers the optional extras (--more);
+  1. creates your own files in my/ (profile.md, techwatch.md) if they don't exist yet, asking three short questions
+     about your work (Enter skips any). Everything else is optional and waits for you: python3 setup.py --more
+     shows a menu (bringing in what other AI tools know about you, phone notifications, the safety mode, your
+     paper corpus, phone access, the backlog, tech watch, the eval harness), or ask Claude to set any of them up.
+     It never schedules anything itself: where something needs a schedule, it shows the command;
   2. merges the chosen layer (layers/casual.json or layers/hardened.json) into .claude/settings.local.json,
      your machine's own settings file, with this folder's path filled in. Anything else in that file (such as
      "always allow" choices you've made in Claude Code) is kept. Switching modes removes only what the previous
@@ -196,7 +197,8 @@ def make_profile():
         return
     text = (HERE / "templates" / "profile.md").read_text(encoding="utf-8")
     print(S.head("Your work"))
-    print("A few questions for my/profile.md (Enter to skip any; you can edit the file later):")
+    print("Three short questions, so Claude knows your work. Enter skips any: Claude asks later, or fills them in "
+          "from your\n  ChatGPT, Claude or Gemini history if you import it (the first optional extra, below).")
     causes = {"1": "animals", "2": "digital minds (the welfare of AI systems that may be sentient)",
               "3": "animals and digital minds"}
     c = ask("  Your cause: 1 = animals, 2 = digital minds, 3 = both, or type your own (e.g. \"fish welfare in "
@@ -206,8 +208,6 @@ def make_profile():
         "**Who I am:**": ask("  Who you are, in a line (e.g. independent volunteer, nonprofit staff)?"),
         "**What I mostly want help with:**": ask("  What you mostly want help with (e.g. research briefs, letters)?"),
     }
-    if ask("  End Claude's final replies with a short ✅/❌/❗️ table of what was done? (y/N)").lower().startswith("y"):
-        answers["**Action table:**"] = "on"
     lines = text.splitlines()
     for i, line in enumerate(lines):
         for key, value in answers.items():
@@ -348,38 +348,59 @@ NEXT = []   # commands to show at the end: setup never schedules anything itself
 
 
 def setup_techwatch():
-    """my/techwatch.md (asking how tech watch should run, the first time) and the eval harness's folder. Scheduling
-    is left to you: setup prints the command."""
+    """my/techwatch.md (tech watch off, the recommended default; the --more menu changes it) and the eval harness's
+    folder. Asks nothing."""
     f = MY / "techwatch.md"
     if not f.exists():
-        text = (HERE / "templates" / "techwatch.md").read_text(encoding="utf-8")
-        print(S.head("Tech watch"))
-        print("Tech watch looks for new tools and AI features that could help your work, and prepares each change as "
-              "an exact edit\n  to the workspace. The maintainer already runs it, tests what it finds, and ships the "
-              "changes that suit\n  everyone (python3 scripts/update.py; Claude tells you when there are some). "
-              "Running it yourself mostly\n  repeats that work with your own usage: roughly $10-25 a month for "
-              "its default scans, plus $10-40 for each\n  change you test. So we recommend leaving it off. If you turn "
-              "it on, it proposes only changes your own\n  settings in my/ call for (\"Proposals: all\" in "
-              "my/techwatch.md for everything; not recommended).")
-        a = ask("  Leave it off (Enter), run it only when you start it (m), or automatically (a)? [O/m/a]\n"
-                "  (Automatic doesn't start the schedule by itself: setup shows you the one command that does, at "
-                "the end.)", "o").lower()
-        runs = "when I start it" if a.startswith("m") else "automatically" if a.startswith("a") else "off"
-        ready = "ask me"
-        if runs != "off":
-            b = ask("  When a change is ready: ask you first (Enter), or test it and apply it if it passes (t)? "
-                    "[A/t]\n  (Each test is roughly $10-40 of usage. Automatic changes stay within "
-                    "my/techwatch-auto.md: by default, major\n  changes and ones every reviewer finds narrow and "
-                    "safe. Hooks, safety rules, the ethics files and your my/\n  files always wait for you. Claude "
-                    "tells you what was applied, and any change can be undone.)", "a").lower()
-            if b.startswith("t"):
-                ready = "test it, apply if it passes" if find_harness() else "apply it"
-        text = re.sub(r"^(\*\*Tech watch runs:\*\*).*$", lambda m: f"{m.group(1)} {runs}", text, count=1, flags=re.M)
-        text = re.sub(r"^(\*\*When a change is ready:\*\*).*$", lambda m: f"{m.group(1)} {ready}", text, count=1,
-                      flags=re.M)
-        f.write_text(text, encoding="utf-8")
-        print("  " + TICK + f" wrote my/techwatch.md (tech watch: {runs}; when a change is ready: {ready}; change either in that "
-              "file any time)")
+        f.write_text((HERE / "templates" / "techwatch.md").read_text(encoding="utf-8"), encoding="utf-8")
+        print("  " + TICK + " wrote my/techwatch.md (tech watch off: the maintainer runs it and ships what suits "
+              "everyone)")
+    techwatch_files()
+
+
+def techwatch_choice():
+    """The --more menu's tech watch item: how it runs, and what happens when a change is ready."""
+    f = MY / "techwatch.md"
+    text = f.read_text(encoding="utf-8") if f.exists() else \
+        (HERE / "templates" / "techwatch.md").read_text(encoding="utf-8")
+    print(S.head("Tech watch"))
+    print("Tech watch looks for new tools and AI features that could help your work, and prepares each change as "
+          "an exact edit\n  to the workspace. The maintainer already runs it, tests what it finds, and ships the "
+          "changes that suit\n  everyone (python3 scripts/update.py; Claude tells you when there are some). "
+          "Running it yourself mostly\n  repeats that work with your own usage: roughly $10-25 a month for "
+          "its default scans, plus $10-40 for each\n  change you test. So we recommend leaving it off. If you turn "
+          "it on, it proposes only changes your own\n  settings in my/ call for (\"Proposals: all\" in "
+          "my/techwatch.md for everything; not recommended).")
+    a = ask("  Leave it off (Enter), run it only when you start it (m), or automatically (a)? [O/m/a]\n"
+            "  (Automatic doesn't start the schedule by itself: setup shows you the one command that does.)", "o").lower()
+    runs = "when I start it" if a.startswith("m") else "automatically" if a.startswith("a") else "off"
+    ready = "ask me"
+    if runs != "off":
+        b = ask("  When a change is ready: ask you first (Enter), or test it and apply it if it passes (t)? "
+                "[A/t]\n  (Each test is roughly $10-40 of usage. Automatic changes stay within "
+                "my/techwatch-auto.md: by default, major\n  changes and ones every reviewer finds narrow and "
+                "safe. Hooks, safety rules, the ethics files and your my/\n  files always wait for you. Claude "
+                "tells you what was applied, and any change can be undone.)", "a").lower()
+        if b.startswith("t"):
+            h = find_harness()
+            if h and sys.version_info < (3, 12):
+                print("  " + S.warn(f"Testing changes needs Python 3.12 or newer (this is {sys.version.split()[0]}), "
+                                    "so changes will wait for you."))
+            elif h:
+                harness_tasks(h)
+            ready = "apply it" if not h else "test it, apply if it passes" if sys.version_info >= (3, 12) else "ask me"
+    text = re.sub(r"^(\*\*Tech watch runs:\*\*).*$", lambda m: f"{m.group(1)} {runs}", text, count=1, flags=re.M)
+    text = re.sub(r"^(\*\*When a change is ready:\*\*).*$", lambda m: f"{m.group(1)} {ready}", text, count=1,
+                  flags=re.M)
+    f.write_text(text, encoding="utf-8")
+    print("  " + TICK + f" wrote my/techwatch.md (tech watch: {runs}; when a change is ready: {ready}; change either in that "
+          "file any time)")
+    techwatch_files()
+
+
+def techwatch_files():
+    """my/techwatch-auto.md, the eval harness's folder in my/techwatch.md, and the schedule command if it's due."""
+    f = MY / "techwatch.md"
     auto = MY / "techwatch-auto.md"
     if not auto.exists():
         auto.write_text((HERE / "templates" / "techwatch-auto.md").read_text(encoding="utf-8"), encoding="utf-8")
@@ -399,12 +420,14 @@ def setup_techwatch():
 
 
 def setup_notifications():
-    """The first time only: phone notifications for follow-up briefs (scripts/followups.py), every N days."""
-    if (MY / "notify.json").exists() or not sys.stdin.isatty():
+    """The --more menu: phone notifications for follow-up briefs (scripts/followups.py), every N days."""
+    if not sys.stdin.isatty():
         return
     sys.path.insert(0, str(HERE / "scripts"))
     import notify
     print(S.head("Phone notifications"))
+    if notify.ready():
+        return print("  Already on. To change them: python3 scripts/notify.py --setup (or --off)")
     a = ask("Would you like phone notifications for follow-ups (every few days, a short list of what's waiting on "
             "you, via the free ntfy app)? [y/N]", "n").lower()
     if not a.startswith("y"):
@@ -434,6 +457,16 @@ OUTSIDE_NOTE = ("  ChatGPT and Gemini (once set up) also help Claude during your
                 "To be asked first:\n" + S.cmd("python3 setup.py --ask-outside-models"))
 
 
+def harness_tasks(h):
+    """What testing changes with the eval harness needs: its tasks unlocked, and sessions kept for peer judging."""
+    evals = h / "evals"
+    if not (evals / "tasks" / "dev").is_dir():
+        r = subprocess.run([sys.executable, str(evals / "task_lock.py"), "unlock"], capture_output=True, text=True)
+        print("  " + (S.ok("eval harness: tasks unlocked for testing") if r.returncode == 0 else
+                      S.warn(f"couldn't unlock the eval tasks: {(r.stderr or r.stdout).strip()[:200]}")))
+    keep_sessions()
+
+
 def setup_harness():
     """The eval harness beside this workspace: it tests tech watch's changes before they're applied. Unlocks its
     tasks (which tests need) and offers to set up its outside judges."""
@@ -447,15 +480,10 @@ def setup_harness():
         print("  " + S.warn(f"The eval harness needs Python 3.12 or newer (this is {sys.version.split()[0]}); see README, "
               "'If something goes wrong'."))
         return
-    evals = h / "evals"
-    if not (evals / "tasks" / "dev").is_dir():
-        r = subprocess.run([sys.executable, str(evals / "task_lock.py"), "unlock"], capture_output=True, text=True)
-        print("  " + (S.ok("eval harness: tasks unlocked for testing") if r.returncode == 0 else
-                      S.warn(f"couldn't unlock the eval tasks: {(r.stderr or r.stdout).strip()[:200]}")))
+    harness_tasks(h)
     judges = h / "evals" / "ClaudeImproverHarness" / "setup_judges.py"
     check = subprocess.run([sys.executable, str(judges), "--check"], cwd=judges.parent, capture_output=True,
                            text=True, timeout=120)
-    keep_sessions()
     if check.returncode == 0 and "not set up" not in check.stdout.lower():
         return print(OUTSIDE_NOTE)
     cmd = f"cd {judges.parent.as_posix()} && python3 setup_judges.py"
@@ -571,20 +599,12 @@ IMPORTS = MY / "imports"   # what you bring in from other AI tools, waiting for 
 
 
 def import_context():
-    """The first time only: memory and context from Claude chats or other AI assistants, so the workspace starts out
+    """The --more menu: memory and context from Claude chats or other AI assistants, so the workspace starts out
     knowing your work. Saved in my/imports/; Claude folds it into your profile and memory (with your OK) when you run
     /import-context."""
-    flag = MY / ".import-asked"
-    if flag.exists() or not sys.stdin.isatty():
+    if not sys.stdin.isatty():
         return
-    flag.write_text("asked\n", encoding="utf-8")
     print(S.head("What other AI tools know about you"))
-    a = ask("Would you like to bring in what other AI tools already know about you and your work (your chat history\n"
-            "or memory from Claude, ChatGPT, Gemini, or another agent)? It gets this workspace up to speed faster. [y/N]",
-            "n").lower()
-    if not a.startswith("y"):
-        print("  skipped (any time later: ask Claude for /import-context)")
-        return
     print("  Two kinds help. " + S.b("Your chat history") + " is best: it works even if those tools remember little "
           "about you.\n  Download it (each export is emailed or ready within minutes to a day):\n"
           "    - ChatGPT: Settings > Data controls > Export data > Export.\n"
@@ -623,70 +643,124 @@ def import_context():
     for q in files[:50]:
         shutil.copy2(q, IMPORTS / q.name)
     print("  " + TICK + f" copied {min(len(files), 50)} file(s) to my/imports/. In your first Claude session, type "
-          "/import-context:\n  Claude reads them and suggests what to add to your profile and memory, and asks "
-          "before saving.")
+          "/import-context:\n  Claude reads them and drafts your profile, ethics, writing style and memory from them, "
+          "and asks before saving.")
 
 
-MORE = MY / ".more-setup.json"   # {"status": "done" | "declined" | "later", "remind": "YYYY-MM-DD"}
+MORE = MY / ".more-setup.json"   # {"status": "done" | "declined" | "later" | "reminded", "remind": "YYYY-MM-DD"}
+
+
+def safety_mode():
+    mode = current_mode() or "casual"
+    print("\n" + S.b("Safety mode") + f" (now: {mode}).\n"
+          "   Casual: Claude Code's sandbox and a few ask-first rules, no stricter than plain Claude Code. Fine for most "
+          "people.\n   Hardened: strict rules, a preflight check, run logs, and a Docker container for analysis code. "
+          "For sensitive work.")
+    if mode == "casual" and os.name == "nt":
+        return print("   Hardened mode needs Linux, macOS or WSL2, so it isn't available on native Windows.")
+    if not ask(f"   Switch to {'hardened' if mode == 'casual' else 'casual'} mode? [y/N]", "n").lower().startswith("y"):
+        return
+    mode = "hardened" if mode == "casual" else "casual"
+    apply_layer(mode)
+    write_machine(mode)
+    if mode == "hardened":
+        strict_network()
+    print(f"   now in {mode} mode" + (" (optional: build the analyst's container with sandbox/build.sh)"
+                                      if mode == "hardened" else ""))
+
+
+def paper_corpus():
+    print("\n" + S.b("Your paper corpus") + ": papers Claude can read and quote, kept in workspace/corpus/.")
+    z = ask("   If you use Zotero, export a collection (BibTeX, with files) and give its folder here (Enter to skip; "
+            "later, ask Claude\n   for /add-papers to find open-access papers):", "").strip().strip('"').strip("'")
+    if z:
+        subprocess.run([sys.executable, str(HERE / "scripts" / "import_zotero.py"), z], check=False)
+    if current_mode() == "hardened" and ask("   Set up semantic search over the corpus (needs Ollama; see README)? "
+                                            "[y/N]", "n").lower().startswith("y"):
+        setup_search()
+
+
+def phone_access():
+    print("\n" + S.b("Using a session from your phone") + ": in any Claude Code session here, type /remote-control "
+          "(or /rc). You can then\n   follow and steer it from the Claude app or claude.ai/code, handy for long "
+          "research tasks.")
+    remote_control()
+
+
+# The --more menu: (a 1-3 word name, what it is in a line, the function that sets it up). The short names are also
+# what setup, the session start and Claude list (extras_brief); Claude sets each up in a session too
+# (.claude/skills/setup-extras).
+EXTRAS = [
+    ("import AI chats", "Bring in your ChatGPT, Claude or Gemini history; Claude then drafts your profile, ethics "
+     "and writing style from it", import_context),
+    ("phone notifications", "Phone notifications for follow-ups (the free ntfy app)", setup_notifications),
+    ("safety mode", "Safety mode: casual (the default) or hardened", safety_mode),
+    ("paper library", "Your paper corpus (Zotero, or papers Claude finds)", paper_corpus),
+    ("phone access", "Using a session from your phone (Remote Control)", phone_access),
+    ("usage backlog", "A backlog that uses leftover weekly usage", lambda: backlog_setup()),
+    ("tech watch", "Tech watch on your own computer (not recommended: the maintainer runs it for everyone)",
+     techwatch_choice),
+    ("eval judges", "The eval harness and its outside judges (for testing your own changes to the workspace)",
+     setup_harness),
+]
+
+
+def extras_brief():
+    """The extras' short names in one line: "import AI chats, phone notifications, ..."."""
+    return ", ".join(name for name, _, _ in EXTRAS)
+
+
+def pick(answer, n):
+    """The menu numbers in answer ("1 3", "1,3", "all"), in order, without repeats; None if it can't be read."""
+    answer = answer.strip().lower()
+    if answer in ("all", "a"):
+        return list(range(1, n + 1))
+    nums = re.split(r"[\s,]+", answer) if answer else []
+    if not all(x.isdigit() and 1 <= int(x) <= n for x in nums):
+        return None
+    return list(dict.fromkeys(int(x) for x in nums))
 
 
 def more_setup(asked_by_user=False):
-    """Optional extras after the main setup: the safety mode, your paper corpus, and using sessions from your phone.
-    "Not now" brings it up again the next day (at the start of a session)."""
+    """The optional extras, as a menu (python3 setup.py --more). After the main setup, it offers the menu with the
+    extras' short names; "not now" leaves them to Claude, which offers them in your first session."""
     if not sys.stdin.isatty():
         return
     state = load(MORE, {})
     if not asked_by_user:
         if state.get("status") in ("done", "declined"):
             return
-        print(S.head("More setup options"))
-        a = ask("More setup options: the safety mode (casual or hardened), your paper corpus, using sessions from "
-                "your phone,\n  and a backlog that uses leftover weekly usage.\n  Go through them now (y), not now (Enter: you'll be reminded tomorrow), or no (n)? "
-                "[y/L/n]", "l").lower()
-        if a.startswith("n"):
-            MORE.write_text(json.dumps({"status": "declined"}), encoding="utf-8")
-            return print("  OK. If you change your mind: python3 setup.py --more")
-        if not a.startswith("y"):
-            remind = date.fromordinal(date.today().toordinal() + 1).isoformat()
-            MORE.write_text(json.dumps({"status": "later", "remind": remind}), encoding="utf-8")
-            return print("  OK, I'll remind you tomorrow (or any time: python3 setup.py --more).")
-    mode = current_mode() or "casual"
-    print(f"\n" + S.b("1. Safety mode") + f" (now: {mode}).\n"
-          "   Casual: Claude Code's sandbox and a few ask-first rules, no stricter than plain Claude Code. Fine for most "
-          "people.\n   Hardened: strict rules, a preflight check, run logs, and a Docker container for analysis code. "
-          "For sensitive work.")
-    if mode == "casual" and os.name == "nt":
-        print("   Hardened mode needs Linux, macOS or WSL2, so it isn't available on native Windows.")
-        want = "n"
-    else:
-        want = ask(f"   Switch to {'hardened' if mode == 'casual' else 'casual'} mode? [y/N]", "n").lower()
-    if want.startswith("y"):
-        mode = "hardened" if mode == "casual" else "casual"
-        apply_layer(mode)
-        write_machine(mode)
-        if mode == "hardened":
-            strict_network()
-        print(f"   now in {mode} mode" + (" (optional: build the analyst's container with sandbox/build.sh)"
-                                          if mode == "hardened" else ""))
-    print("\n" + S.b("2. Your paper corpus") + ": papers Claude can read and quote, kept in workspace/corpus/.")
-    z = ask("   If you use Zotero, export a collection (BibTeX, with files) and give its folder here (Enter to skip; "
-            "later, ask Claude\n   for /add-papers to find open-access papers):", "").strip().strip('"').strip("'")
-    if z:
-        subprocess.run([sys.executable, str(HERE / "scripts" / "import_zotero.py"), z], check=False)
-    if mode == "hardened" and ask("   Set up semantic search over the corpus (needs Ollama; see README)? [y/N]",
-                                  "n").lower().startswith("y"):
-        setup_search()
-    print("\n" + S.b("3. Using a session from your phone") + ": in any Claude Code session here, type /remote-control (or /rc). You "
-          "can then\n   follow and steer it from the Claude app or claude.ai/code, handy for long research tasks.")
-    remote_control()
-    backlog_setup()
+        print(S.head("Optional extras"))
+        print(f"  {extras_brief()}.")
+        if not ask("Set any of these up now? (Claude can also do them with you later) [y/N]", "n").lower().startswith("y"):
+            MORE.write_text(json.dumps({"status": "later"}), encoding="utf-8")
+            return print("  OK. Later, ask Claude \"what else can you set up?\", or run  python3 setup.py --more")
+    if asked_by_user:
+        print(S.head("Optional extras"))
+    print("Pick the ones you want; you can come back any time (python3 setup.py --more), or ask Claude to set one up.")
+    for i, (_, what, _) in enumerate(EXTRAS, 1):
+        print(f"  {i}. {what}")
+    while True:
+        chosen = pick(ask("Which ones? Type their numbers (e.g. 1 2), or Enter for none:", ""), len(EXTRAS))
+        if chosen is not None:
+            break
+        print(f"  Please type numbers from 1 to {len(EXTRAS)}, separated by spaces.")
+    for i in chosen:
+        try:
+            EXTRAS[i - 1][2]()
+        except KeyboardInterrupt:
+            print("\n  skipped")
     MORE.write_text(json.dumps({"status": "done"}), encoding="utf-8")
-    print("\nThat's all the extra setup. Run python3 setup.py --more any time to go through it again.")
+    for n in NEXT:
+        what, _, command = n.partition(":  ")
+        print(f"  - {what}:" + "\n" + S.cmd(command) if command else f"  - {n}")
+    print("\nDone. Run python3 setup.py --more any time for the others." if chosen else
+          "\nNothing chosen. Run python3 setup.py --more any time.")
 
 
 def backlog_setup():
-    """Option 4: the backlog, run with the usage left at the end of each weekly cycle."""
-    print("\n" + S.b("4. A backlog for leftover usage") + ": ideas, unfinished work and things to look into that "
+    """The --more menu: the backlog, run with the usage left at the end of each weekly cycle."""
+    print("\n" + S.b("A backlog for leftover usage") + ": ideas, unfinished work and things to look into that "
           "aren't worth usage now go\n   on a list (workspace/backlog/). Near the end of each weekly usage cycle, if "
           "usage is left, they run one by\n   one in full, unattended sessions, which can't send or post anything; "
           "results wait for you in workspace/backlog/results/.")
@@ -695,7 +769,7 @@ def backlog_setup():
         return print("   Already set up: your settings are in my/backlog.md "
                      "(python3 scripts/backlog.py status shows them).")
     if not ask("   Turn it on? [y/N]", "n").lower().startswith("y"):
-        return print("   skipped (later: python3 setup.py --more)")
+        return print("   skipped")
     text = (HERE / "templates" / "backlog.md").read_text(encoding="utf-8")
     if not ask("   Claude adds ideas it notices during sessions on its own (Enter), or only suggests them to you (s)? "
                "[A/s]", "a").lower().startswith("a"):
@@ -857,15 +931,8 @@ def main(args):
     checks()
     MY.mkdir(exist_ok=True)
     make_profile()
-    if not (MY / "ETHICS_SHORT.md").exists():
-        print("  Ethics: the workspace currently uses the personal ethics file made by the creator of this project "
-              "(ETHICS_SHORT.md).\n  Its views likely differ from yours. To add your own, ask Claude for /my-ethics in "
-              "a session (about 10 minutes;\n  \"not sure\" is a fine answer). Your views then come first, and the "
-              "creator's fill in where yours are\n  silent or unsure (you can turn that off).")
     setup_techwatch()
-    setup_harness()
-    setup_notifications()
-    import_context()
+    (HERE / "workspace").mkdir(exist_ok=True)
     if not (HERE / "workspace" / "memory.md").exists():
         (HERE / "workspace" / "memory.md").write_text((HERE / "templates" / "memory.md").read_text(encoding="utf-8"),
                                                       encoding="utf-8")
@@ -874,16 +941,23 @@ def main(args):
     apply_layer(mode)
     write_machine(mode)
     subprocess.run([sys.executable, str(HERE / "scripts" / "validate_proposal.py"), "--init"],
-                   check=False, stdout=subprocess.DEVNULL)
-    print("  integrity manifest built (scripts/integrity.json)")
-    print(S.head("Done") + "\nNext:")
-    print("  - Edit my/profile.md if you skipped any questions.")
+                   check=False, stdout=subprocess.DEVNULL)   # the integrity manifest (scripts/integrity.json)
+    print(S.head("Done"))
     if mode == "hardened":
         print("  - Optional: build the analyst's Docker image once with sandbox/build.sh (see README, 'Hardened mode').")
     for n in NEXT:   # "what it does:  the command" puts the command on its own, bold line
         what, _, command = n.partition(":  ")
         print(f"  - {what}:" + "\n" + S.cmd(command) if command else f"  - {n}")
-    print("  - Start Claude Code in this folder (trust the folder when asked):\n" + S.cmd("claude"))
+    NEXT.clear()   # shown; the extras menu below shows only what its own items add
+    menu = sys.stdin.isatty() and load(MORE, {}).get("status") not in ("done", "declined")
+    print("Now open this folder in Claude: in the Claude desktop app, open the Code tab and choose this folder\n"
+          f"  ({HERE}),\n  or type " + S.b("claude") + " in this terminal. Say yes if it asks whether to trust the "
+          "folder.\n  Then just ask for something, or ask Claude what it can do.")
+    if not (MY / "ETHICS_SHORT.md").exists():
+        print("Ethics: until you add your own, Claude follows the project creator's ethical views (ETHICS_SHORT.md). "
+              "To make it\n  yours, ask Claude for /my-ethics (about 10 minutes; \"not sure\" is a fine answer), or "
+              "import your AI chats\n  " + ("(one of the extras below)" if menu else "(ask Claude how)")
+              + " and Claude drafts it from them.")
     more_setup()
 
 

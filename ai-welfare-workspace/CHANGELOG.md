@@ -6,6 +6,33 @@ number means something you set up may need redoing, and the entry says what.
 
 ## Unreleased
 
+- **Shorter setup.** `python3 setup.py` now asks three questions (your cause, who you are, what you want help with)
+  and nothing else. The rest is optional and waits for you: `python3 setup.py --more` shows a menu (bringing in other
+  AI tools' history, phone notifications, the safety mode, your paper corpus, phone access, the backlog, tech watch,
+  the eval harness's judges), and you pick by number. Setup lists them in a few words each and asks whether to set
+  any up now; Claude offers the same list in your first session. Setup no longer sets up the eval harness's judges unless you
+  pick them, and no longer asks about the action table (turn it on in `my/profile.md`). Already set up? Nothing
+  changes for you.
+- **Setup by conversation.** No terminal needed after downloading: open the folder in Claude and say hello. The
+  first session sets itself up, and Claude welcomes you and asks about your work. A new skill, `setup-extras`, sets up
+  each optional extra in conversation when you ask "what else can you set up?" (only the eval harness's judges still
+  need a terminal).
+- **Your files from your chats.** After you import your ChatGPT, Claude or Gemini history, `/import-context` now drafts
+  your profile, your own ethics file, notes on your writing style (`my/voice-style.md`) and the memory from what you
+  wrote there, and shows you each before saving. So you can skip setup's questions and `/my-ethics` if you import.
+- **One-line installers.** `install.ps1` (Windows) and `install.sh` (macOS, Linux, WSL2), at the top of the
+  repository, install what's missing (Claude Code, git, Python, and on Linux the sandbox's bubblewrap and socat),
+  asking first, then download the workspace, run setup and offer to start Claude. On Windows the installer also makes
+  the `python3` command work, which the hooks need and Python's Windows installer doesn't provide.
+- **The desktop app first.** The READMEs and setup now suggest opening the workspace in the Claude desktop app's Code
+  tab (the terminal still works the same). It isn't tested by the maintainer yet; reports welcome.
+- **Updates without the terminal.** When the maintainer has published updates, Claude now offers to get them at the
+  start of a session (at most once a day) and runs `scripts/update.py` after your yes. In hardened mode it gives you
+  the line to type instead.
+- **The workspace as a plugin.** The repository's marketplace now has `advocacy`, a Claude Code plugin that sets the
+  workspace up in a folder you choose (downloaded from GitHub, no git or terminal needed) and offers updates once a
+  day. A workspace set up that way updates through the plugin: `scripts/update.py` and the session-start update
+  check leave it (and any git repository around it) alone.
 - **Paper search by meaning.** `scripts/search_papers.py --source openalex-sem` searches OpenAlex by meaning
   rather than keywords, so `/add-papers` also finds papers that use other words for the topic ("model welfare",
   "digital minds", "moral patiency"). Paste a key paper's abstract as the query (up to 2,000 characters) to find

@@ -118,5 +118,31 @@ class TestLayers(unittest.TestCase):
         self.assertTrue(all(str(ROOT.as_posix()) in c for c in h["sandbox"]["excludedCommands"]))
 
 
+class TestShortSetup(unittest.TestCase):
+    def test_menu_numbers(self):
+        self.assertEqual(setup.pick("", 8), [])
+        self.assertEqual(setup.pick("1 3", 8), [1, 3])
+        self.assertEqual(setup.pick("3,1, 3", 8), [3, 1])
+        self.assertEqual(setup.pick("all", 3), [1, 2, 3])
+        self.assertIsNone(setup.pick("9", 8))
+        self.assertIsNone(setup.pick("two", 8))
+
+    def test_extras_have_short_names_shared_with_claude(self):
+        names = [n for n, _, _ in setup.EXTRAS]
+        self.assertTrue(all(1 <= len(n.split()) <= 3 for n in names), names)
+        skill = (ROOT / ".claude" / "skills" / "setup-extras" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn(setup.extras_brief(), " ".join(skill.split()))   # the skill lists the same names, in order
+
+    def test_main_setup_asks_only_about_your_work(self):
+        """The extras live in the --more menu; the main run must not reach any of them."""
+        import inspect
+        main = inspect.getsource(setup.main)
+        for _, _, fn in setup.EXTRAS:
+            name = getattr(fn, "__name__", "")
+            if name != "<lambda>":
+                self.assertNotIn(name + "(", main, name)
+        self.assertNotIn("backlog_setup(", main)
+
+
 if __name__ == "__main__":
     unittest.main()

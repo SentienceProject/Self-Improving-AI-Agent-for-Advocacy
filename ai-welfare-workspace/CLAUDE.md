@@ -4,7 +4,7 @@ Hello Claude! I’ve set up an environment where you can semi-autonomously pursu
 
 @my/profile.md
 
-**If the profile above is missing or still has its placeholder lines,** start by asking me, briefly, about my cause area, who I am and what I mostly want help with. Then offer to save my answers to `my/profile.md` (from `templates/profile.md`), and create `my/techwatch.md` from `templates/techwatch.md`. Mention tech watch only briefly: it's off by default, and we recommend leaving it off, because the maintainer runs it and ships what suits everyone through `python3 scripts/update.py` (running it myself costs roughly $5-15 a month for weekly scans, plus $10-40 per tested change). If I want it anyway, set `Tech watch runs:` in `my/techwatch.md`; for automatic runs, give me `! python3 techwatch/scripts/techwatch.py schedule on` to run.
+**If the profile above is missing or still has its placeholder lines,** start by asking me, briefly, about my cause area, who I am and what I mostly want help with. Then offer to save my answers to `my/profile.md` (from `templates/profile.md`), and create `my/techwatch.md` from `templates/techwatch.md`.
 
 **If I ask you to stop asking me about something/permission prompting** (or to start), the workspace's own rules can be changed with `python3 setup.py --allow "<rule>"` or `--ask "<rule>"` (`--rules` lists them; `--allow-all` stops all but sending, posting and sharing). Tell me the command so I can run it with `!`. Don't run it yourself.
 

@@ -22,44 +22,57 @@ you can judge whether it's worth setting up.
 
 ## Getting started
 
-You need [Claude Code](https://code.claude.com/docs/en/setup) (signed in, with a Claude Pro or Max plan or API
-credit), [git](https://git-scm.com/downloads) and Python 3.12 or newer. On Windows, use
-[WSL2](https://learn.microsoft.com/windows/wsl/install): it's the tested way. In a terminal:
+You need a Claude Pro plan or higher. The one-line installers on the
+[main repository's page](https://github.com/SentienceProject/Self-Improving-AI-Agent-for-Advocacy#getting-started)
+install what's missing (Claude Code, git, Python 3.10 or newer, and on Linux the sandbox's bubblewrap and socat),
+asking first, download the workspace, and run setup. Windows works without WSL2 in casual mode; WSL2 adds Claude
+Code's sandbox and hardened mode (see [Two modes](#two-modes-casual-and-hardened)). By hand, in a terminal:
 
 ```
 git clone https://github.com/SentienceProject/Self-Improving-AI-Agent-for-Advocacy.git
-cd Self-Improving-AI-Agent-for-Advocacy
-cd ai-welfare-workspace
+cd Self-Improving-AI-Agent-for-Advocacy/ai-welfare-workspace
 python3 setup.py
 claude
 ```
 
-**What setup asks** (about five minutes; Enter takes the default everywhere):
-- your cause, who you are and what you want help with (for `my/profile.md`);
-- whether to run tech watch yourself (off by default, and we recommend leaving it off: the maintainer runs it and
-  ships what suits everyone; see [Tech watch](#tech-watch-keeping-the-workspace-up-to-date));
-- setting up the eval harness's outside judges, ChatGPT and Gemini (free tiers are enough), and keeping eval
-  runs' saved sessions past Claude Code's 30 days so they can serve as extra judges (a line in your user settings);
+**What setup asks:** three short questions (your cause, who you are, what you want help with) for `my/profile.md`.
+Enter skips any: Claude asks in your first session instead, or fills them in from your imported AI chats. Then it
+lists the optional extras in a few words each (import AI chats, phone notifications, safety mode, paper library,
+phone access, usage backlog, tech watch, eval judges) and asks whether to set any up now; you pick by number. Say no
+and Claude offers the same list in your first session. Any time later: ask Claude ("what else can you set up?") or
+run `python3 setup.py --more`. The extras:
+- **import AI chats**: your chat history from ChatGPT, Claude, Gemini or Claude Code (each lets you download it;
+  setup says how, and `scripts/import_chats.py` turns the download into one file per chat in `my/`), or memory and
+  notes. Claude then picks the chats about your work and drafts your own files from what you wrote there: your
+  profile, your ethics file (`my/ETHICS_SHORT.md`), notes on your writing style (`my/voice-style.md`, which
+  `/plain-prose` follows) and the memory. It shows you each one before saving (`/import-context`). Chat history
+  helps even if those tools remember little about you;
 - phone notifications for follow-ups ([Phone notifications](#phone-notifications-ntfy));
-- bringing in what other AI tools already know about you: your chat history from ChatGPT, Claude, Gemini or Claude
-  Code (each lets you download it; setup says how, and `scripts/import_chats.py` turns the download into one file
-  per chat in `my/`), or memory and notes. Chat history helps even if those tools remember little about you.
-  Claude then picks the chats about your work and folds what matters into your profile and memory, with your OK
-  (`/import-context`).
+- the [safety mode](#two-modes-casual-and-hardened) (casual, the default, or hardened);
+- your paper corpus (from Zotero, or papers Claude finds with `/add-papers`);
+- using a session from your phone (`/remote-control`, or `/rc`; it can also be on for every session);
+- a [backlog](#a-backlog-for-leftover-usage-optional) that uses leftover weekly usage;
+- running tech watch yourself (off by default, and we recommend leaving it off: the maintainer runs it and ships
+  what suits everyone; see [Tech watch](#tech-watch-keeping-the-workspace-up-to-date));
+- the eval harness's outside judges, ChatGPT and Gemini (free tiers are enough), and keeping eval runs' saved
+  sessions past Claude Code's 30 days so they can serve as extra judges (a line in your user settings). Only for
+  testing your own changes to the workspace.
 
-Setup never schedules anything itself. It ends by listing the commands that start tech watch's and the follow-ups'
-schedules, then offers more options: the [safety mode](#two-modes-casual-and-hardened), your paper corpus, and using
-a session from your phone (`/remote-control`, or `/rc`; setup can also turn it on for every session). Say "not now" and you'll be reminded the next day; run
-`python3 setup.py --more` any time.
+Setup never schedules anything itself: where an extra needs a schedule, it shows the command that starts it.
 
-Then type `claude` (or open the folder in the Claude desktop app's Code tab), say yes when it asks whether to trust
-the folder (the agents' safety guards only run in a trusted folder), and ask for something small: *"Quick answer, no
+Then open the folder in the Claude desktop app's Code tab (choose `ai-welfare-workspace` as the project folder), or
+type `claude` in a terminal there. Say yes if it asks whether to trust the folder (the agents' safety guards only
+run in a trusted folder), and ask for something small: *"Quick answer, no
 helpers: what are the main arguments that fish can feel pain?"* A big task (a researched letter or brief)
 typically uses a few dollars' worth of usage, and your drafts appear in `workspace/outbox/`.
 
 **Without git?** On GitHub, Code → Download ZIP also works: unzip it and do the same from the `cd` lines. You won't
-get updates (`python3 scripts/update.py` needs a git clone). If you open the folder in Claude without running setup,
-the first session sets up casual mode by itself, so the ask-first rules are in place; run setup later for the rest.
+get updates (`python3 scripts/update.py` needs a git clone).
+
+**Without setup?** You can skip `python3 setup.py` entirely: open the folder in Claude and say hello. The first
+session sets up casual mode by itself, so the ask-first rules are in place, and Claude asks the three questions about
+your work. Ask it "what else can you set up?" for the extras (the `setup-extras` skill walks you through each one in
+conversation; only the eval harness's judges need a terminal, since you paste API keys there).
 
 Claude tells you what it's doing as it goes.
 
@@ -162,7 +175,7 @@ Other things worth knowing:
   after the deliverable. PDFs need pandoc or LibreOffice; without them you get a page to print to PDF.
 - **Connecting your tools.** Ask Claude to `/connect` a reference manager, cloud drive or notes app. It explains the
   options and risks, and you do the installing. Sending through a connected app always asks you first.
-- **Second opinions from other AI models.** Once ChatGPT or Gemini is set up (setup offers it, for the eval
+- **Second opinions from other AI models.** Once ChatGPT or Gemini is set up (`python3 setup.py --more` offers it, for the eval
   harness), or OpenRouter or Groq (a key in this workspace's `.env`; OpenRouter is paid from your credits, Groq has a
   free tier), Claude can ask them for critiques and cross-checks during your tasks (`scripts/ask_model.py`;
   `OUTSIDE_MODELS.md` has its rules). A model from another company catches things Claude critics miss. It doesn't
@@ -334,8 +347,8 @@ interests, ethics), which the maintainer can't find for you, plus anything urgen
 an update. `Proposals: all` in `my/techwatch.md` makes it propose everything; that's only worth it if you maintain
 your own version of the workspace.
 
-**If you turn it on.** `setup.py` asks you about it. Saying "automatically" doesn't start the schedule by
-itself: setup ends by showing the command that does, `python3 techwatch/scripts/techwatch.py schedule on` (cron on
+**If you turn it on.** `python3 setup.py --more` (item 7) asks you about it, or edit `my/techwatch.md`. Saying
+"automatically" doesn't start the schedule by itself: setup shows the command that does, `python3 techwatch/scripts/techwatch.py schedule on` (cron on
 Linux and WSL2, launchd on macOS, Task Scheduler on Windows). Once a week it checks a list of news pages and runs a
 scan (Opus, up to $4 of usage) and, on three other days, a short scan (Opus, up to $1.50); `Scans: daily and
 weekly` runs the short scan on all the other days, `Scans: weekly only` never. Then it prepares the changes worth making
@@ -346,7 +359,7 @@ On a subscription these are estimates against your usage limits, not charges. It
 is on. Scouts can't run commands, use your connected apps or change the workspace; they only write notes and
 proposals.
 
-**What happens to a prepared change.** Setup asks. By default, it waits for you. If you choose "test it, apply if
+**What happens to a prepared change.** The tech watch item in `python3 setup.py --more` asks. By default, it waits for you. If you choose "test it, apply if
 it passes", a change is tested with the eval harness and applied if it passes, as long as it's within
 `my/techwatch-auto.md`'s limits (below); everything else waits for you, and Claude tells you at the start of a
 session what was applied (`review.py rollback <id> --yes` undoes it). A major
@@ -561,6 +574,10 @@ topic.
 
 ## Versions, updates and problems
 
+- **Updates.** When the maintainer has published updates, Claude offers to get them at the start of a session (at
+  most once a day); say yes and it runs `python3 scripts/update.py` for you (in hardened mode it gives you the line
+  to type). Your files in `my/` and `workspace/` are never touched, and your own edits are kept (see the script's
+  notes). Updates need a git download, which the installers make.
 - **Versions.** `VERSION` holds the workspace's version and `CHANGELOG.md` what changed in each, including the
   Claude Code version it was tested with. `python3 scripts/update.py` shows the new entries when you update.
 - **After Claude Code updates,** the session-start note reminds you to run `! python3 scripts/compat_check.py`
@@ -609,7 +626,7 @@ OUTSIDE_MODELS.md            when and how Claude asks ChatGPT, Gemini, OpenRoute
 ETHICS_SHORT.md, ETHICS_FULL.md   the default ethical framework (yours goes in my/)
 my/                          your own files (gitignored)
 .claude/agents/              analyst, cloud-browser-haiku, cloud-browser-opus, cloud-browser-sonnet, drafter, helper, ideator, verifier, wild-ideator
-.claude/skills/              /add-papers, /connect, /fetch-sources, /import-context, /my-ethics, /plain-prose, /techwatch, /video, /wild-ideas
+.claude/skills/              /add-papers, /connect, /fetch-sources, /import-context, /my-ethics, /plain-prose, /setup-extras, /techwatch, /video, /wild-ideas
 .claude/hooks/               session reminders, the /clear tip, guards; hardened mode adds the preflight and logs
 .claude/settings.json        the rules for every mode (your machine's additions: settings.local.json)
 layers/                      what setup.py adds for casual and hardened mode
@@ -651,12 +668,14 @@ Setup checks for the common problems and says which one it found. The usual ones
   `setx NO_COLOR 1`, then open a new window) and the scripts print plain text.
 
 **Installing**
+- **The installer stopped with a message**: it says what's missing and where to get it. Install that, open a new
+  terminal, and run the same line again; it skips what's already done.
 - **`python3: command not found`**, or on Windows a Microsoft Store window opens: Python isn't installed, or isn't on
   your PATH. Install it from [python.org](https://www.python.org/downloads/); on Windows, tick "Add python.exe to
   PATH" in the installer, then open a new terminal. In WSL2 or Ubuntu: `sudo apt install python3`.
-- **"needs Python 3.12 or newer"**: your Python is older (`python3 --version`). Ubuntu 24.04 has 3.12; on older
-  Ubuntu, `sudo apt install python3.12` (from the deadsnakes PPA if apt can't find it); on macOS,
-  `brew install python`, or the installer from python.org.
+- **"Python ... is old"**: the workspace needs Python 3.10 or newer, and the eval harness 3.12
+  (`python3 --version`). Ubuntu 22.04 has 3.10 and 24.04 has 3.12; on older Ubuntu, `sudo apt install python3.12`
+  (from the deadsnakes PPA if apt can't find it); on macOS, `brew install python`, or the installer from python.org.
 - **`git: command not found`**: install it from [git-scm.com](https://git-scm.com/downloads), or
   `sudo apt install git` / `brew install git`.
 - **`claude: command not found`**: install [Claude Code](https://code.claude.com/docs/en/setup). If you just
@@ -678,7 +697,9 @@ Setup checks for the common problems and says which one it found. The usual ones
 - **Commands fail with a sandbox error** (Linux and WSL2): Claude Code's sandbox needs bubblewrap and socat:
   `sudo apt install bubblewrap socat`, then start a new session.
 - **Errors mentioning a hook, or `python3` not found, at the start of every session (Windows)**: the hooks call
-  `python3`. Use WSL2, or make sure `python3` runs in a new terminal (see the first item above).
+  `python3`, which Python's Windows installer doesn't create. Run the Windows installer line again (it adds
+  `python3` next to your Python and puts it on your PATH), then open a new terminal or restart the desktop app. Or
+  use WSL2.
 - **An agent says a guard blocked it from writing its own file**: please report it (open an issue) with the path it
   printed. On Windows, paths with spaces or backslashes were a known cause, fixed in 0.1.0.
 - **Too many permission prompts**: `python3 setup.py --rules` lists the workspace's ask-first rules, and
@@ -714,15 +735,18 @@ Setup checks for the common problems and says which one it found. The usual ones
 
 ## Known rough edges
 
-- **macOS is untested; Windows without WSL2 is only partially tested.** Everything was tested on Linux (WSL2). The known Linux-only spots have been
-  fixed, but nobody has run it on a Mac yet; on Windows, the open question is whether the
-  `python3` hooks run at all. Reports welcome.
+- **macOS is untested; Windows without WSL2 is only partially tested.** Everything was tested on Linux (WSL2). The
+  known Linux-only spots have been fixed, but nobody has run it on a Mac yet. On Windows, the hooks need a `python3`
+  command, which the Windows installer now sets up; a full run there is still to be tested. Reports welcome.
 - **Checkpoints are full copies.** The eval harness's checkups keep a full copy of the workspace in
   `~/ai-welfare-checkpoints/`, drafts included. Delete old ones you don't need.
 - **Eval cost tracking** reads live spend through Claude Code's telemetry; if that doesn't reach the harness, the
   budget messages fall back to the transcript's numbers. The plan-usage stop needs Claude Code's credentials file
   and says so quietly when it can't read it.
-- **The Claude desktop app's Code tab is untested** with this workspace (the hooks need Python 3 on your computer).
+- **The Claude desktop app's Code tab is new here and not yet tested by the maintainer.** It reads the same
+  project settings, CLAUDE.md, hooks and skills as the terminal. The hooks need the `python3` command (the Windows
+  installer sets it up). If something behaves differently there, please open an issue, and use the terminal
+  meanwhile.
 - `scripts/prune_memory.py` predates the current memory layout; don't run it.
 - Semantic search needs an index you build yourself; no build script is included yet.
 
