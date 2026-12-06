@@ -6,17 +6,18 @@ the folder works exactly like a downloaded workspace, with its instructions, ask
 without your OK), helpers, fact-checking and your own files. When a new version is published, Claude offers it at
 the start of a session.
 
-**New, and not yet tested in the desktop app's interface.** It's tested in Claude Code in a terminal, where the
-desktop app's Code tab runs the same plugins. Please open an issue if something doesn't work.
+Tried by the maintainer in the Claude app on Windows; please open an issue if something doesn't work for you.
 
 ## Install
 
-You need a Claude Pro plan (or higher), the [Claude desktop app](https://claude.com/download) or Claude Code, and
-Python 3.10 or newer (on a Mac or Linux it's usually there already; on Windows, Claude offers to install it).
+You need a Claude Pro plan (or higher) and the [Claude app](https://claude.com/download) on your computer (Mac or
+Windows; Linux in beta), or Claude Code in a terminal. The workspace's helpers use Python 3.10 or newer; if it's
+missing, Claude offers to install it.
 
-**In the Claude desktop app:** open the plugin settings (Customize, then Plugins, or the **+** beside the message
-box, then Plugins), choose to add a marketplace, and enter `SentienceProject/Self-Improving-AI-Agent-for-Advocacy`.
-Then install **Advocacy workspace** from it.
+**In the Claude app:** click the **</>** button at the top of the side panel to switch to Claude Code
+([picture](../docs/images/code-button.png)). Click **Plugins** in the side panel, then the black **Add** button to the
+right of the search bar, and choose **Add marketplace**. Paste `SentienceProject/Self-Improving-AI-Agent-for-Advocacy`
+and add it. Then click the new marketplace, and click **Add to this computer** next to **Advocacy workspace**.
 
 **In Claude Code in a terminal:**
 
@@ -27,11 +28,13 @@ Then install **Advocacy workspace** from it.
 
 ## Use
 
-1. Make an empty folder somewhere you'll find it again, such as `Advocacy` in your Documents.
-2. Start a session in it (in the desktop app's Code tab, choose that folder) and say hello, or type
-   `/advocacy:start` (on Windows, type that the first time: until Python's `python3` command exists, the plugin
-   can't notice the empty folder). Claude checks Python, downloads the workspace (about 1 MB) into the folder and
-   sets it up.
+1. Open a new, empty folder: in the app, click **+ New**, then **Start from scratch** below the message box, then
+   **Open a folder** ([picture](../docs/images/open-a-folder.png)); in the window that opens, click **New folder**
+   (for example `Advocacy` in your Documents) and choose it. Already opened a folder with other files? Claude can
+   make an `Advocacy` folder inside it instead.
+2. Say hello, and say yes when Claude offers to set up the workspace (no offer? type `/advocacy:start`; that
+   happens on Windows computers without Python). Claude checks Python, downloads the workspace (about 1 MB) into the
+   folder and sets it up.
 3. Start a new session in the same folder. Claude asks three short questions about your work, offers the optional
    extras, and you're ready.
 
@@ -47,7 +50,7 @@ Updates: Claude checks once a day and asks before updating (`/advocacy:update` a
   Claude it can offer the workspace) and in a workspace it set up (the once-a-day update check). It adds nothing
   to your other projects.
 - **Cowork** accepts the same plugin format, but whether Cowork applies a folder's own Claude Code settings (the
-  workspace's ask-first rules and hooks) isn't documented, so use the desktop app's Code tab or Claude Code for now.
+  workspace's ask-first rules and hooks) isn't documented, so use Claude Code (in the Claude app or a terminal) for now.
 - Hardened mode, tech watch and the eval harness are there as in any download; they're for people who want them.
 
 Tests: `python3 -m unittest discover -s tests` in this folder.

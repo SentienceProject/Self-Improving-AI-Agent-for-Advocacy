@@ -32,7 +32,8 @@ number means something you set up may need redoing, and the entry says what.
 - **The workspace as a plugin.** The repository's marketplace now has `advocacy`, a Claude Code plugin that sets the
   workspace up in a folder you choose (downloaded from GitHub, no git or terminal needed) and offers updates once a
   day. A workspace set up that way updates through the plugin: `scripts/update.py` and the session-start update
-  check leave it (and any git repository around it) alone.
+  check leave it (and any git repository around it) alone. It's now the main way to start: the main README walks
+  through it in the Claude app, button by button, with pictures, and the terminal installers are the alternative.
 - **Paper search by meaning.** `scripts/search_papers.py --source openalex-sem` searches OpenAlex by meaning
   rather than keywords, so `/add-papers` also finds papers that use other words for the topic ("model welfare",
   "digital minds", "moral patiency"). Paste a key paper's abstract as the query (up to 2,000 characters) to find

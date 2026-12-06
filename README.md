@@ -1,44 +1,70 @@
 # Self-Improving AI Agent for Advocacy
 
-An AI assistant for people working to help animals, digital minds, or anyone else whose welfare is neglected. It runs
+An AI assistant for animal and digital-minds advocates that runs
 on Claude. You ask for something in plain words (*"Draft an email to my state senator asking them to amend this
-bill"*), and it researches, writes the draft, checks its facts, and saves it for you to read. **Nothing is sent,
-posted or published without your OK.** No coding knowledge needed.
+bill"*), and the assistant researches, writes the draft, fact-checks, and saves it for you to read. Nothing is sent,
+posted or published without your OK. **No coding knowledge needed.**
 
 ## Getting started
 
-You need a Claude Pro plan (or higher). Everything else is free.
+You need a Claude Pro plan (or higher). Everything else is free, and there's nothing to type in a terminal.
 
-1. **Open a terminal.** On Windows: click Start, type `PowerShell`, and open it. On a Mac: press Cmd+Space, type
-   `Terminal`, and open it. On Linux or WSL2: open your terminal.
+1. **Install the Claude app** on your computer: [download it here](https://claude.com/download) (Mac or Windows; on
+   Linux it's in beta). Open the downloaded file to install it, then sign in to your Claude account.
 
-2. **Copy one line, paste it into the terminal, and press Enter.**
+2. **Switch to Claude Code.** In the app, click the **</>** button at the top of the side panel, next to the
+   chat-bubble button:
 
-   Windows:
-   ```
-   irm https://raw.githubusercontent.com/SentienceProject/Self-Improving-AI-Agent-for-Advocacy/main/install.ps1 | iex
-   ```
-   Mac, Linux or WSL2:
-   ```
-   curl -fsSL https://raw.githubusercontent.com/SentienceProject/Self-Improving-AI-Agent-for-Advocacy/main/install.sh | bash
-   ```
-   It installs what's missing (Claude Code, git, Python), asking you first, or tells you where to get it. Then it
-   downloads the workspace and asks three short questions about your work. Type an answer and press Enter, or just
-   press Enter to skip (Claude can fill them in later, even from your ChatGPT or Claude history). Then it lists a few
-   optional extras; it's fine to say no to all of them for now.
+   ![The chat and </> buttons at the top of the Claude app's side panel](docs/images/code-button.png)
 
-3. **Open it in Claude.** The easiest way is the Claude desktop app ([download it here](https://claude.com/download);
-   on Linux it's in beta). Sign in, open the **Code** tab, choose the workspace folder (`ai-welfare-workspace`,
-   inside `Self-Improving-AI-Agent-for-Advocacy` in your user folder), and say hello. Claude asks you a few
-   questions about your work the first time, and offers the optional extras.
+3. **Add the advocacy plugin** (once). Click **Plugins** in the side panel, click the black **Add** button to the
+   right of the search bar, and choose **Add marketplace**. Paste this name and add it:
 
-   Prefer the terminal? The installer offers to start Claude there; later, type `claude` in a terminal inside the
-   workspace folder. Either way, the first time you sign in to your Claude account, and you say yes when it asks
-   whether to trust the folder.
+       SentienceProject/Self-Improving-AI-Agent-for-Advocacy
 
-**Rather skip the terminal entirely?** If you use the Claude desktop app, add the [advocacy plugin](advocacy/)
-instead: open an empty folder, say hello, and Claude sets the workspace up there and keeps it updated. (New, and not
-yet tested in the app's interface; it needs Python, which Claude offers to install on Windows.)
+   Then click the new marketplace, and click **Add to this computer** next to **Advocacy workspace**.
+
+4. **Make a folder for your work and open it.** Click **+ New**. Below the message box, click **Start from scratch**,
+   then **Open a folder**:
+
+   ![The message box, with "This computer" and "Start from scratch" below it](docs/images/open-a-folder.png)
+
+   In the window that opens, go to your Documents, click **New folder**, name it `Advocacy`, and choose it.
+
+5. **Say hello.** Claude offers to set up the advocacy workspace in the folder: say yes. (No offer? Type
+   `/advocacy:start`. That happens on Windows computers without Python.) It downloads the workspace (about 1 MB)
+   and sets it up, asking before each step. If your computer needs Python, Claude installs it first and then asks
+   you to close the app completely and open it again.
+
+6. **Start a new session in the same folder** (**+ New**, then under **Start from scratch** pick `Advocacy`, or
+   **Open a folder** again), so the workspace's instructions and safety rules load, and say hello again. Claude asks
+   three short questions about your work (skip any you like) and offers the optional extras. From then on, open
+   this folder whenever you want to work on advocacy, and just ask for what you need.
+
+Claude checks for new versions of the workspace once a day and asks before updating. Your own files are never
+touched. More about the plugin: [advocacy/](advocacy/).
+
+<details>
+<summary>Prefer a terminal? One line installs everything</summary>
+
+Open a terminal (Windows: click Start, type `PowerShell`, and open it; Mac: press Cmd+Space, type `Terminal`, and
+open it; Linux or WSL2: open your terminal), paste one line and press Enter.
+
+Windows:
+```
+irm https://raw.githubusercontent.com/SentienceProject/Self-Improving-AI-Agent-for-Advocacy/main/install.ps1 | iex
+```
+Mac, Linux or WSL2:
+```
+curl -fsSL https://raw.githubusercontent.com/SentienceProject/Self-Improving-AI-Agent-for-Advocacy/main/install.sh | bash
+```
+It installs what's missing (Claude Code, git, Python), asking you first, or tells you where to get them. Next, it
+downloads the workspace and asks three short questions about your work: type an answer and press Enter, or just press
+Enter to skip (Claude can fill them in later, even from your ChatGPT or Claude history). Then it lists a few optional
+extras; it's fine to say no to all of them for now. It offers to start Claude in the terminal; you can also open the
+folder it names (`ai-welfare-workspace`) in the Claude app as in step 4 above. A terminal install updates with
+`python3 scripts/update.py` (Claude offers it), not through the plugin.
+</details>
 
 <details>
 <summary>Rather do it by hand?</summary>
@@ -70,8 +96,9 @@ It can:
 - Make a draft sound less like AI, and come up with unusual ideas when you want more creativity.
 - Learn about your work from your ChatGPT, Claude or Gemini history, if you want it to.
 - Follow your own ethical views, once you've written them down with its help (`/my-ethics`, about 10 minutes).
-- Read PDFs and papers, find good open-access papers on a topic, and get what's said in a video.
-- Visit websites, and post or send for you, always after your OK.
+- Save promising ideas in a backlog that uses leftover weekly usage.
+- Get info from videos and navigate browsers.
+- Post or send for you, always after your OK.
 
 See [what it produces](ai-welfare-workspace/examples/): real, unedited results, with what each cost.
 
@@ -96,15 +123,14 @@ default Claude Code (run `claude` in any other folder) rather than waiting for m
 - **The two folders.** [`ai-welfare-workspace/`](ai-welfare-workspace/) is the assistant;
   [`ai-welfare-eval-harness/`](ai-welfare-eval-harness/) tests changes to it and evaluates them (most people never
   need it). The [workspace README](ai-welfare-workspace/README.md) is the full reference.
-- **Other features:** a paper corpus Claude can quote exactly, a citation checker run on drafts, a backlog that uses
-  leftover weekly usage on saved ideas, writing code and building websites, and installing public repositories (with
-  your consent).
+- **Other features:** a paper corpus Claude can quote exactly, a citation checker run on drafts, writing code and building websites, and installing public repositories (with your consent).
 - **The workspace as a plugin:** [`advocacy/`](advocacy/) sets the full workspace up in any folder without git, and
   updates it from GitHub.
 - **Standalone pieces anyone can install:** the fact-checking ([`fact-check/`](fact-check/)), the backlog
   ([`backlog/`](backlog/), for Claude chat or Claude Code), and tech watch ([`tech-watch/`](tech-watch/)).
 - **Status.** Version 1.0.0. Tested with Claude Code 2.1.331 on Linux (WSL2), and partly on Windows without WSL2.
-  macOS and the Claude desktop app are untested so far. Reports are welcome: open an issue.
+  Setting up with the plugin in the Claude app was tried on Windows by the maintainer; macOS is untested so far.
+  Reports are welcome: open an issue.
 
 ## License and intended use
 

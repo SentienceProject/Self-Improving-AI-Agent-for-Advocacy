@@ -176,7 +176,7 @@ function Install-AdvocacyWorkspace {
     }
     Say ""
     Say "$done The workspace is in: $ws"
-    Say "Next time, open that folder in the Claude desktop app (Code tab), or in PowerShell type:"
+    Say "Next time, open that folder in the Claude app (the </> button, then Open a folder), or in PowerShell type:"
     Say "    cd `"$ws`"; claude"
     if (-not $dry -and (Ask "Start Claude now? (the first time, it asks you to sign in to your Claude account)")) {
         Set-Location $ws

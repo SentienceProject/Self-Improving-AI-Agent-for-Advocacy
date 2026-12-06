@@ -950,7 +950,7 @@ def main(args):
         print(f"  - {what}:" + "\n" + S.cmd(command) if command else f"  - {n}")
     NEXT.clear()   # shown; the extras menu below shows only what its own items add
     menu = sys.stdin.isatty() and load(MORE, {}).get("status") not in ("done", "declined")
-    print("Now open this folder in Claude: in the Claude desktop app, open the Code tab and choose this folder\n"
+    print("Now open this folder in Claude: in the Claude app, click the </> button (Claude Code), then\n  + New, Start from scratch, Open a folder, and choose this folder\n"
           f"  ({HERE}),\n  or type " + S.b("claude") + " in this terminal. Say yes if it asks whether to trust the "
           "folder.\n  Then just ask for something, or ask Claude what it can do.")
     if not (MY / "ETHICS_SHORT.md").exists():

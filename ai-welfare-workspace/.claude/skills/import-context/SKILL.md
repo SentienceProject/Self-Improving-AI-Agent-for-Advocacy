@@ -11,7 +11,10 @@ personal information.
 
 1. **Find the material.** Files in `my/imports/` (setup copies them there), anything they paste into the chat, and
    their chat history if they brought it in (`my/imports/chat-history-INDEX.md`; step 1b). If there's nothing, tell
-   them how to get it, in a few lines. Chat history is the richer source, especially when their other tools remember
+   them how to get it, in a few lines. This session can't see their claude.ai memory, custom instructions or past
+   chats (only claude.ai skills and connectors carry over into Claude Code), so offer the quick route first: in a
+   claude.ai chat, ask Claude to write out what it knows about them (the question below; there it has their memory
+   and can search past chats), and paste the answer here. Chat history is the richer source, especially when their other tools remember
    little: ChatGPT (Settings > Data controls > Export data), Claude (Settings > Privacy > Export data) and Gemini
    (takeout.google.com, "My Activity" with only "Gemini Apps") all email or prepare a download; then they run
    `! python3 scripts/import_chats.py <the .zip>` (or `--claude-code` for their Claude Code sessions here). In a

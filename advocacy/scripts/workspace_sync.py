@@ -225,7 +225,7 @@ def install(dest):
           + ("" if ok else f"\nIts setup didn't finish ({out[-300:]}); it runs again by itself at the start of the "
                            "next session."))
     print("Next: start a new session in this folder, so Claude Code loads the workspace's instructions, rules and "
-          "hooks. In the desktop app: a new session with this folder; in a terminal: /exit, then claude.")
+          "hooks. In the Claude app: + New, then pick this folder under Start from scratch; in a terminal: /exit, then claude.")
 
 
 def status(dest, quiet=False, timeout=10):

@@ -137,7 +137,7 @@ main() {
   fi
   say ""
   say "${B}${done}${R} The workspace is in: $ws"
-  say "Next time, open that folder in the Claude desktop app (Code tab), or in a terminal type:"
+  say "Next time, open that folder in the Claude app (the </> button, then Open a folder), or in a terminal type:"
   say "    cd \"$ws\" && claude"
   if [ "$DRY" = 0 ] && { : </dev/tty; } 2>/dev/null && ask "Start Claude now? (the first time, it asks you to sign in to your Claude account)"; then
     cd "$ws" && exec claude </dev/tty

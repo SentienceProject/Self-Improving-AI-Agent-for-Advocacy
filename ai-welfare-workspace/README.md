@@ -22,9 +22,10 @@ you can judge whether it's worth setting up.
 
 ## Getting started
 
-You need a Claude Pro plan or higher. The one-line installers on the
-[main repository's page](https://github.com/SentienceProject/Self-Improving-AI-Agent-for-Advocacy#getting-started)
-install what's missing (Claude Code, git, Python 3.10 or newer, and on Linux the sandbox's bubblewrap and socat),
+You need a Claude Pro plan or higher. The easiest way needs no terminal: the Claude app with the
+[advocacy plugin](../advocacy/), which sets the workspace up in a folder you choose (step by step, with pictures, on
+the [main repository's page](https://github.com/SentienceProject/Self-Improving-AI-Agent-for-Advocacy#getting-started)).
+The one-line installers there install what's missing (Claude Code, git, Python 3.10 or newer, and on Linux the sandbox's bubblewrap and socat),
 asking first, download the workspace, and run setup. Windows works without WSL2 in casual mode; WSL2 adds Claude
 Code's sandbox and hardened mode (see [Two modes](#two-modes-casual-and-hardened)). By hand, in a terminal:
 
@@ -41,12 +42,14 @@ lists the optional extras in a few words each (import AI chats, phone notificati
 phone access, usage backlog, tech watch, eval judges) and asks whether to set any up now; you pick by number. Say no
 and Claude offers the same list in your first session. Any time later: ask Claude ("what else can you set up?") or
 run `python3 setup.py --more`. The extras:
-- **import AI chats**: your chat history from ChatGPT, Claude, Gemini or Claude Code (each lets you download it;
-  setup says how, and `scripts/import_chats.py` turns the download into one file per chat in `my/`), or memory and
-  notes. Claude then picks the chats about your work and drafts your own files from what you wrote there: your
-  profile, your ethics file (`my/ETHICS_SHORT.md`), notes on your writing style (`my/voice-style.md`, which
-  `/plain-prose` follows) and the memory. It shows you each one before saving (`/import-context`). Chat history
-  helps even if those tools remember little about you;
+- **import AI chats**: what your other AI tools know about you. Quickest: ask Claude in a claude.ai chat (it has
+  your memory and past chats there; Claude Code sessions don't) to write out everything it knows about you and your
+  work, and paste that in; ChatGPT and Gemini can do the same. Fuller: your chat history from ChatGPT, Claude,
+  Gemini or Claude Code (each lets you download it; setup says how, and `scripts/import_chats.py` turns the download
+  into one file per chat in `my/`); Claude then picks the chats about your work. Either way, Claude drafts your own
+  files from what you wrote: your profile, your ethics file (`my/ETHICS_SHORT.md`), notes on your writing style
+  (`my/voice-style.md`, which `/plain-prose` follows) and the memory. It shows you each one before saving
+  (`/import-context`). Chat history helps even if those tools remember little about you;
 - phone notifications for follow-ups ([Phone notifications](#phone-notifications-ntfy));
 - the [safety mode](#two-modes-casual-and-hardened) (casual, the default, or hardened);
 - your paper corpus (from Zotero, or papers Claude finds with `/add-papers`);
@@ -60,7 +63,8 @@ run `python3 setup.py --more`. The extras:
 
 Setup never schedules anything itself: where an extra needs a schedule, it shows the command that starts it.
 
-Then open the folder in the Claude desktop app's Code tab (choose `ai-welfare-workspace` as the project folder), or
+Then open the folder in the Claude app (click the **</>** button for Claude Code, then **+ New**, **Start from
+scratch**, **Open a folder**, and choose `ai-welfare-workspace`), or
 type `claude` in a terminal there. Say yes if it asks whether to trust the folder (the agents' safety guards only
 run in a trusted folder), and ask for something small: *"Quick answer, no
 helpers: what are the main arguments that fish can feel pain?"* A big task (a researched letter or brief)
@@ -698,7 +702,7 @@ Setup checks for the common problems and says which one it found. The usual ones
   `sudo apt install bubblewrap socat`, then start a new session.
 - **Errors mentioning a hook, or `python3` not found, at the start of every session (Windows)**: the hooks call
   `python3`, which Python's Windows installer doesn't create. Run the Windows installer line again (it adds
-  `python3` next to your Python and puts it on your PATH), then open a new terminal or restart the desktop app. Or
+  `python3` next to your Python and puts it on your PATH), then open a new terminal or close and reopen the Claude app. Or
   use WSL2.
 - **An agent says a guard blocked it from writing its own file**: please report it (open an issue) with the path it
   printed. On Windows, paths with spaces or backslashes were a known cause, fixed in 0.1.0.
@@ -743,10 +747,10 @@ Setup checks for the common problems and says which one it found. The usual ones
 - **Eval cost tracking** reads live spend through Claude Code's telemetry; if that doesn't reach the harness, the
   budget messages fall back to the transcript's numbers. The plan-usage stop needs Claude Code's credentials file
   and says so quietly when it can't read it.
-- **The Claude desktop app's Code tab is new here and not yet tested by the maintainer.** It reads the same
-  project settings, CLAUDE.md, hooks and skills as the terminal. The hooks need the `python3` command (the Windows
-  installer sets it up). If something behaves differently there, please open an issue, and use the terminal
-  meanwhile.
+- **Claude Code in the Claude app has been tried by the maintainer on Windows only** (set up with the advocacy
+  plugin). It reads the same project settings, CLAUDE.md, hooks and skills as the terminal. The hooks need the
+  `python3` command (the plugin's setup and the Windows installer make it). If something behaves differently there,
+  please open an issue, and use the terminal meanwhile.
 - `scripts/prune_memory.py` predates the current memory layout; don't run it.
 - Semantic search needs an index you build yourself; no build script is included yet.
 

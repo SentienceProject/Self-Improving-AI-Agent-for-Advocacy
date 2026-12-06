@@ -9,15 +9,16 @@ This downloads the workspace from GitHub into the folder this session is in, whe
 copy: its own instructions, ask-first rules and hooks load from there, in a new session. No git needed.
 
 1. **Check the folder.** It should be empty or new, and somewhere the person will find again (for example a folder
-   called "Advocacy" in their Documents). If it holds other files, or looks like another project, say so and suggest
-   they open an empty folder instead (in the desktop app: a new session, then choose the folder). Don't set it up
-   in their home folder itself.
+   called "Advocacy" in their Documents). If it holds other files (their Documents folder, say), offer to make a new
+   folder `Advocacy` inside it and set up there: use that folder's full path in step 3, and in step 4 tell them to
+   open that folder in the new session. If it looks like another project, ask before anything. Never set it up in
+   their home folder itself.
 2. **Check Python.** The workspace's hooks run `python3`. Run `python3 --version`. If that fails, or the version is
    below 3.10: on Windows, offer to install Python with `winget install -e --id Python.Python.3.13 --scope user`
    (after their yes) and then make the `python3` command, as the repository's `install.ps1` does (copy
    `python.exe` to `python3.exe` in the same folder, and put that folder first on their user PATH). The new PATH
    only reaches programs started afterwards, so in this session use `python3.exe`'s full path in step 3, and in step
-   4 tell them to quit the desktop app completely (including from the system tray) and open it again before the new
+   4 tell them to quit the Claude app completely (including from the system tray) and open it again before the new
    session, or the workspace's hooks won't find `python3`. If Python is installed for all users (under Program
    Files), the copy needs administrator rights: offer the per-user winget install above instead, and make
    `python3.exe` in its folder (`%LOCALAPPDATA%\Programs\Python\Python3*`). On a Mac, point them to python.org's macOS installer; on
@@ -32,7 +33,7 @@ copy: its own instructions, ask-first rules and hooks load from there, in a new 
    `ls -d ~/.claude/plugins/cache/*/advocacy/*/scripts/workspace_sync.py` (on Windows, the same under
    `%USERPROFILE%\.claude\plugins\cache`) and use the newest one.
 4. **Then tell them, briefly:** it's set up; start a new session in this folder so the workspace's instructions and
-   safety rules load (in the desktop app, a new session with this folder; in a terminal, /exit then `claude`); in
+   safety rules load (in the Claude app: **+ New**, then under **Start from scratch** pick this folder, or **Open a folder**; in a terminal, /exit then `claude`); in
    that session Claude asks three short questions about their work and offers the optional extras. When a new
    version is published, Claude offers it at the start of a session (it checks at most once a day).
 

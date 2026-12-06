@@ -18,4 +18,4 @@ installers updates with `python3 scripts/update.py` instead.)
 3. Tell them in a few lines what it printed, and that the update loads in their next session.
 
 The workspace's updates come straight from GitHub, so the plugin itself rarely needs updating; if it does, the person
-can update it in the desktop app's plugin settings or with `claude plugin update advocacy`.
+can update it in the Claude app's Plugins panel or with `claude plugin update advocacy`.
