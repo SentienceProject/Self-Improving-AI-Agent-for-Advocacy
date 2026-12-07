@@ -206,7 +206,8 @@ Everything plain Claude Code can do, Claude can do here too. The workspace adds 
 rules you can switch off. Two things decide how often you're asked: the **permission mode** you choose, and those
 **rules**.
 
-**Permission modes.** Press `Shift+Tab` in Claude Code to switch.
+**Permission modes.** In a terminal, press `Shift+Tab` to switch; in the Claude app, use the mode selector under
+the message box.
 
 - **Auto** (Claude Code's default): Claude goes ahead without asking for most things, while a separate safety model
   reviews each action in the background. Good for real tasks, which involve many steps. The workspace's ask rules
@@ -242,7 +243,8 @@ python3 setup.py --ask "WebFetch"            start asking about something
 python3 setup.py --default "<rule>"          undo your change
 ```
 
-You can also remove a rule in Claude Code's `/permissions`; setup.py notices and keeps it removed. Your changes
+In a terminal you can also remove a rule in Claude Code's `/permissions` (the Claude app doesn't have that
+command); setup.py notices and keeps it removed. Your changes
 are saved in `my/permissions.json`, so updates don't undo them. Or just tell Claude "stop asking me about X"; it
 gives you the command to run.
 
@@ -470,7 +472,8 @@ ideas, unfinished work and things to look into that aren't worth usage now go on
 (`workspace/backlog/BACKLOG.md`), and near the end of each weekly cycle, if usage is left, they run one by one in
 full, unattended workspace sessions.
 
-- **Turn it on** in `python3 setup.py --more` (option 4); it writes your settings to `my/backlog.md`. Then start the
+- **Turn it on** in `python3 setup.py --more` (usage backlog; it needs the eval harness folder beside the
+  workspace, so a folder set up by the advocacy plugin doesn't offer it); it writes your settings to `my/backlog.md`. Then start the
   hourly check once: `python3 scripts/backlog.py schedule on`. `python3 scripts/backlog.py status` shows your
   settings, your usage, and whether a run would start now.
 - **When it runs** (all changeable in `my/backlog.md`): when the weekly reset is less than 24 hours away, it's
@@ -559,7 +562,7 @@ Some ideas:
   ```json
   "hooks": {
     "Notification": [{"hooks": [{"type": "command",
-      "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/notify.py\" \"Claude Code\" \"Claude is waiting for you\""}]}]
+      "command": "python3 \"${CLAUDE_PROJECT_DIR}/scripts/notify.py\" \"Claude Code\" \"Claude is waiting for you\""}]}]
   }
   ```
 

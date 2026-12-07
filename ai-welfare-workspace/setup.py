@@ -59,7 +59,7 @@ OVERRIDES = MY / "permissions.json"   # your changes: {"allow": [...], "ask": [.
 STATE = MY / ".setup-state.json"   # which layer was merged in, exactly as merged, so it can be taken out again
 SEARCH_VENV = Path.home() / ".venvs" / "ai-welfare-search"
 SENDING = ("send", "reply", "forward", "post", "publish", "share", "comment", "invite", "create_event",
-           "update_event", "notify", "Send-MailMessage", "git push")
+           "update_event", "notify", "Send-MailMessage", "git push", "mcp__*schedule", "run_in_terminal")
 MACHINE = "## Machine (written by setup.py; don't edit by hand)"
 
 
@@ -703,6 +703,8 @@ EXTRAS = [
     ("eval judges", "The eval harness and its outside judges (for testing your own changes to the workspace)",
      setup_harness),
 ]
+if not find_harness():   # e.g. a folder the advocacy plugin set up: these two need the eval harness beside this one
+    EXTRAS = [e for e in EXTRAS if e[0] not in ("usage backlog", "eval judges")]
 
 
 def extras_brief():

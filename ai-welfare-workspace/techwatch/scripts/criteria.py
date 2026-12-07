@@ -183,7 +183,7 @@ def ask_claude(prompt):
     with tempfile.TemporaryDirectory(prefix="tw-criteria-") as d:
         r = subprocess.run([techwatch.claude_bin(), "-p", "--model", "sonnet", "--effort", "high", "--setting-sources", "",
                             "--tools", "", "--strict-mcp-config", "--max-budget-usd", str(CLAUDE_BUDGET),
-                            "--output-format", "json"], input=prompt, cwd=d, capture_output=True, text=True,
+                            "--output-format", "json"], input=prompt, cwd=d, capture_output=True, encoding="utf-8",
                            timeout=900)
     try:
         out = json.loads(r.stdout)
@@ -201,8 +201,8 @@ def ask_outside(who, prompt, harness):
             f"if ok: print(X.ask({who!r}, sys.stdin.read(), 'Tech-watch criteria check (proposal and diff)', "
             "'techwatch criteria'))")
     try:
-        r = subprocess.run([sys.executable, "-c", code], input=prompt, cwd=hdir, capture_output=True, text=True,
-                           timeout=1800)
+        r = subprocess.run([sys.executable, "-X", "utf8", "-c", code], input=prompt, cwd=hdir, capture_output=True,
+                           encoding="utf-8", timeout=1800)
     except subprocess.TimeoutExpired:
         return "(no answer: timed out)"
     first, _, rest = r.stdout.partition("\n")

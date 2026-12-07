@@ -11,7 +11,9 @@ one extra at a time, in plain words. The main setup (the three profile questions
 **How to go about it**
 - If they asked in general ("what else can you set up?"), list the extras by their short names (the bold words
   below), on one line: import AI chats, phone notifications, safety mode, paper library, phone access, usage backlog,
-  tech watch, eval judges. Ask which they'd like, and explain one only when they ask about it or pick it. Don't push
+  tech watch, eval judges. Leave out usage backlog and eval judges when there's no `ai-welfare-eval-harness` folder beside
+  this one (a folder the advocacy plugin set up never has one): both need it, as `python3 setup.py --more` knows.
+  Ask which they'd like, and explain one only when they ask about it or pick it. Don't push
   any; all are optional, and most people need none of them at first.
 - For the one they pick: say in a sentence or two what it does, what it costs (usage, money, privacy) and how to undo
   it, then do it after their yes. Run commands yourself where the item says so, and tell them which command and why.

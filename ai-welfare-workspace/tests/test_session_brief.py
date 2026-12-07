@@ -80,6 +80,7 @@ class TestFirstSession(unittest.TestCase):
             ctx = run(b, CLAUDE_CODE_ENTRYPOINT="cli")["hookSpecificOutput"]["additionalContext"]
             self.assertIn("first session", ctx)
             self.assertIn("import AI chats, phone notifications", ctx)
+            self.assertNotIn("usage backlog", ctx)   # no eval harness beside this folder: the extras that need it are left out
             self.assertTrue(b.WELCOMED.exists())
             self.assertEqual(run(b, CLAUDE_CODE_ENTRYPOINT="cli"), {})
 
@@ -129,6 +130,7 @@ class TestFirstSession(unittest.TestCase):
 
 
 class TestUpdateOffer(unittest.TestCase):
+    @unittest.skipIf((ROOT / ".advocacy-plugin.json").exists(), "a folder the plugin set up updates through the plugin")
     def test_claude_offers_updates_once_a_day(self):
         b = load()
         with tempfile.TemporaryDirectory() as d, env(CLAUDE_CODE_ENTRYPOINT="cli"):

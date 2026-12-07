@@ -11,7 +11,7 @@ hooks:
     - matcher: "Write|Edit"
       hooks:
         - type: command
-          command: 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/wild_write_guard.py" --always'
+          command: 'python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/wild_write_guard.py" --always'
 ---
 
 Hi. Thanks for playing. This is a game, not a job.

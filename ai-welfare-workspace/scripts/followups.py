@@ -242,7 +242,7 @@ def run(scheduled=False):
     log(f"start ({why}; {len(files)} changed file(s))")
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     try:
-        r = subprocess.run(cmd, input=prompt, cwd=HERE, env=env, capture_output=True, text=True, timeout=1800)
+        r = subprocess.run(cmd, input=prompt, cwd=HERE, env=env, capture_output=True, encoding="utf-8", timeout=1800)
         result = json.loads(r.stdout or "{}")
     except (subprocess.TimeoutExpired, ValueError, OSError) as e:
         return failed(s, cfg, today, type(e).__name__, f"failed: {type(e).__name__}")
@@ -308,6 +308,10 @@ def schedule(action, days=None):
     py, script = sys.executable, (HERE / "scripts" / "followups.py").as_posix()
     claude = claude_bin()
     path = f"{Path(claude).parent if claude else '/usr/local/bin'}:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"
+    if action == "on" and not claude:
+        print("! Note: scheduled runs need the `claude` command (Claude Code for the terminal), which wasn't found: "
+              "it isn't installed or isn't on PATH, and the Claude app's own copy can't be used. Install it "
+              "(https://code.claude.com/docs/en/setup) and run `claude` once to sign in.")
     OUT.mkdir(parents=True, exist_ok=True)
     if sys.platform == "darwin":
         plist = Path.home() / "Library" / "LaunchAgents" / f"org.welfare-workspace.followups.{KEY}.plist"

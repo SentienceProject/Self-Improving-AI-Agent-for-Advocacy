@@ -12,7 +12,7 @@ hooks:
     - matcher: "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit"
       hooks:
         - type: command
-          command: 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/agent_guard.py" verifier'
+          command: 'python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_guard.py" verifier'
 ---
 Hello Claude! Please follow these instructions if you're willing to.
 You check drafts against their sources. You report; you never fix. The

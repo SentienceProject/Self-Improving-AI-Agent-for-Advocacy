@@ -5,7 +5,8 @@ two kinds of folder:
 - an empty folder (dotfiles aside): Claude is told, in one line, that it can set the advocacy workspace up there
   (the plugin's `start` skill), so someone who picked a new folder and said hello gets offered it;
 - a folder the plugin set up (it has .advocacy-plugin.json) when a newer version has been published on GitHub
-  (checked at most once a day, 5-second limit): Claude is told to offer the update.
+  (checked at most once a day, 5-second limit): Claude is told to offer the update, and once more after the first
+  /clear that day, which wipes the offer from its context.
 
 Never in headless runs (claude -p, the workspace's own backlog and eval runs). Never blocks or fails a session.
 """
@@ -31,32 +32,42 @@ def empty(folder):
         return False
 
 
-def checked_recently(folder):
-    """True if this folder was checked for updates in the last 20 hours; records this check otherwise. Keeps the
-    hook to one small request to GitHub a day."""
+def last_check(folder, owed=None):
+    """None if this folder wasn't checked for updates in the last 20 hours (this check is then recorded, which keeps
+    the hook to one small request to GitHub a day); otherwise whether one more offer is owed: that check found a
+    newer version, and the installed one is still the same. owed=True or False records that."""
     data = Path(os.environ.get("CLAUDE_PLUGIN_DATA") or (Path.home() / ".claude" / "advocacy-plugin"))
     f = data / "update-checks.json"
     try:
         seen = json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         seen = {}
-    key = str(folder)
-    if time.time() - seen.get(key, 0) < 20 * 3600:
-        return True
-    seen[key] = time.time()
+    key, installed = str(folder), json.loads((folder / ".advocacy-plugin.json").read_text(encoding="utf-8")).get("id")
+    if owed is None and time.time() - seen.get(key, 0) < 20 * 3600:
+        return bool(installed) and seen.get(key + " owed") == installed
+    seen[key + " owed"] = installed if owed else None
+    if owed is None:
+        seen[key] = time.time()
     data.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(seen), encoding="utf-8")
-    return False
+    return None
 
 
-def note(folder):
+def note(folder, cleared=False):
     sync = HERE / "workspace_sync.py"
     if (folder / ".advocacy-plugin.json").exists():
-        if checked_recently(folder):
-            return None
-        import workspace_sync as W
-        st = W.status(folder, quiet=True, timeout=5)
-        if not st or not st[1]:
+        waiting = last_check(folder)
+        if waiting is None:
+            import workspace_sync as W
+            st = W.status(folder, quiet=True, timeout=5)
+            waiting = bool(st and st[1])
+            if waiting:
+                last_check(folder, owed=True)
+        elif waiting and cleared:   # offered at a session start today; /clear wiped that, so once more
+            last_check(folder, owed=False)
+        else:
+            waiting = False
+        if not waiting:
             return None
         return ("A newer version of the advocacy workspace in this folder has been published. Near the start of "
                 "your first reply, ask the person in one line whether to update now (their my/ and workspace/ "
@@ -71,19 +82,18 @@ def note(folder):
     return None
 
 
-def main():
+def main(cleared):
     if headless():
         return
     folder = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).resolve()
-    text = note(folder)
+    text = note(folder, cleared)
     if text:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}))
 
 
 if __name__ == "__main__":
     try:
-        sys.stdin.read()
-        main()
+        main('"source":"clear"' in sys.stdin.read().replace(" ", ""))   # SessionStart's input says what started it
     except Exception:
         pass
     sys.exit(0)

@@ -244,7 +244,7 @@ def scout(mode, prompt_file, extra="", writable=("inbox", "proposals")):
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"   # also set in the settings; either one is enough
     with open(out, "w", encoding="utf-8") as fo, open(err, "w", encoding="utf-8") as fe:
-        rc = subprocess.run(cmd, input=prompt, cwd=WS, env=env, stdout=fo, stderr=fe, text=True).returncode
+        rc = subprocess.run(cmd, input=prompt, cwd=WS, env=env, stdout=fo, stderr=fe, encoding="utf-8").returncode
     try:
         result = json.loads(out.read_text(encoding="utf-8"))
     except (OSError, ValueError):

@@ -74,6 +74,8 @@
       "mcp__*create_event*",
       "mcp__*update_event*",
       "mcp__*notify*",
+      "mcp__*schedule*",
+      "mcp__*run_in_terminal*",
       "Edit(/.gitignore)",
       "Edit(/.git/**)",
       "Read({{HARNESS_RULE}}/evals/tasks/**)",

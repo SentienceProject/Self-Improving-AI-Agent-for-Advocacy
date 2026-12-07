@@ -202,12 +202,12 @@ class TestUpdate(Sandbox):
 
 
 class TestHook(Sandbox):
-    def note(self, folder, **env):
+    def note(self, folder, cleared=False, **env):
         H = load("plugin_hook")
         clean = {k: v for k, v in os.environ.items() if k not in ("AI_WELFARE_EVAL", "AI_WELFARE_BACKLOG_RUN")}
         with mock.patch.dict(os.environ, {**clean, "CLAUDE_PLUGIN_DATA": str(self.d / "data"),
                                           "CLAUDE_CODE_ENTRYPOINT": "cli", **env}, clear=True):
-            return None if H.headless() else H.note(folder)
+            return None if H.headless() else H.note(folder, cleared)
 
     def test_empty_folder_gets_the_offer_other_folders_nothing(self):
         empty = self.d / "empty"
@@ -226,6 +226,13 @@ class TestHook(Sandbox):
         self.assertIsNone(self.note(self.dest))                         # already checked today
         (self.d / "data" / "update-checks.json").write_text(json.dumps({str(self.dest.resolve()): time.time() - 86400}))
         self.assertIn("newer version", self.note(self.dest))
+        self.assertIsNone(self.note(self.dest))                         # offered once today
+        self.assertIn("newer version", self.note(self.dest, cleared=True))   # /clear wiped the offer: made again
+        self.assertIsNone(self.note(self.dest, cleared=True))           # but once only: they may have said no
+        (self.d / "data" / "update-checks.json").write_text(json.dumps({str(self.dest.resolve()): time.time() - 86400}))
+        self.assertIn("newer version", self.note(self.dest))            # the next day
+        self.quiet(W.update, self.dest)
+        self.assertIsNone(self.note(self.dest, cleared=True))           # installed since: nothing to offer
 
     def test_silent_in_headless_runs(self):
         empty = self.d / "empty"

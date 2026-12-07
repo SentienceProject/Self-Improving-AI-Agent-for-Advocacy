@@ -171,10 +171,13 @@ def main(a):
     if a[0] == "--setup":
         cfg = setup()
         print(S.ok("Phone notifications are on.") + "\n" + instructions(cfg))
-        if not sys.stdin.isatty():
+        try:
+            if not sys.stdin.isatty():
+                raise EOFError
+            input("  " + S.ask("Press Enter once you've subscribed, and I'll send a test.") + " ")
+        except EOFError:   # no terminal (Windows reports an empty input as one)
             print("Subscribe in the app, then send a test: python3 scripts/notify.py --test")
             return 0
-        input("  " + S.ask("Press Enter once you've subscribed, and I'll send a test.") + " ")
         print("  " + S.ok("Test sent: check your phone.") if send("Welfare workspace", "Notifications work. You'll get them "
                                                    "here.", cfg=cfg) else "  " + S.warn("The test didn't go through (see above)."))
         print("  For follow-up briefs: python3 scripts/followups.py schedule on --days 3")

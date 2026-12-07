@@ -64,6 +64,24 @@ number means something you set up may need redoing, and the entry says what.
   ran past the $45 monthly cap in a month with several prepared changes. `daily and weekly` and `weekly only` are
   still there, and your current setting is kept. New optional setting `Monthly cap:` in `my/techwatch.md` sets your
   own cap instead of the $45 in `techwatch/config.json`.
+- **Fixes for the Claude app, mostly on Windows.** Found by testing a plugin install in the app:
+  - Hooks also run on a Windows PC without Git, where Claude Code runs them in PowerShell: their commands now use
+    `${CLAUDE_PROJECT_DIR}`, which works in both shells. Before, the welcome, the session notes, the ratings and
+    the helper agents' guards all failed there. In hardened mode, run `python3 setup.py --reapply` once after
+    updating, or the `/clear` tip appears twice.
+  - The `/clear` tip appears once a session has grown by 60k tokens, not at 60k in total. Sessions now start near
+    that size (more in the app, with its connectors), so the tip showed at the second message.
+  - ChatGPT second opinions, follow-up briefs, tech-watch runs, run-log names and exports through pandoc no longer
+    fail on Windows when the text has curly quotes, dashes or other characters outside Windows' own encoding.
+  - The usage backlog and the eval judges are offered only where the eval harness sits beside the workspace. A
+    folder set up by the advocacy plugin has no harness, and both need it.
+  - `followups.py schedule on` and `backlog.py schedule on` now say when the `claude` command is missing. Scheduled
+    runs need Claude Code for the terminal; the Claude app's own copy can't be used for them.
+  - New ask-first rules (blocks in hardened mode) for connector tools that schedule a message or a task, and for
+    the Claude app's terminal tool, which the rules for shell commands don't reach. A plugin folder gets them with
+    its update; in a git download, run `python3 setup.py --reapply` after updating.
+  - The plugin offers a waiting update once more after a `/clear`, which used to lose the offer for the day.
+  - `notify.py --setup` no longer stops with an error at "Press Enter" when there's no terminal.
 
 ## 1.0.0 — 2026-11-24
 

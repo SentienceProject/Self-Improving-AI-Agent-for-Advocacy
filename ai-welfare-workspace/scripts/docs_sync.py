@@ -544,7 +544,7 @@ def ask_model(prompt, cfg):
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
     env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
     with tempfile.TemporaryDirectory() as empty:
-        r = subprocess.run(cmd, input=prompt, cwd=empty, env=env, capture_output=True, text=True, timeout=900)
+        r = subprocess.run(cmd, input=prompt, cwd=empty, env=env, capture_output=True, encoding="utf-8", timeout=900)
     try:
         out = json.loads(r.stdout)
     except ValueError:

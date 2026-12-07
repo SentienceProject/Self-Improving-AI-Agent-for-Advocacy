@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Keep each task in a fresh context, as far as hooks can. Claude Code doesn't let a hook run /clear, so:
 
-    context_nudge.py prompt     UserPromptSubmit: if the session already holds a lot of context (NUDGE_TOKENS,
-                                from the token counts Claude Code records), show the operator a one-line tip to
+    context_nudge.py prompt     UserPromptSubmit: if the session has grown a lot since it started (NUDGE_TOKENS,
+                                from the token counts Claude Code records; a session starts at 50-80k with its
+                                tools and instructions alone), show the operator a one-line tip to
                                 /clear before an unrelated task. Shown to the person only, never to Claude, and
                                 again only after the context grows by another NUDGE_TOKENS.
     context_nudge.py cleared    SessionStart after /clear: give the fresh context a short pickup note (the memory
@@ -22,8 +23,8 @@ STATE = Path.home() / ".claude" / "context-nudge.json"   # {session_id: tokens a
 
 
 def context_tokens(transcript):
-    """Tokens in the context at the last assistant message: its input plus cached input."""
-    last = 0
+    """Tokens in the context at the first and the last assistant message: its input plus cached input."""
+    first = last = 0
     with open(transcript, encoding="utf-8", errors="replace") as f:
         for line in f:
             if '"usage"' not in line:
@@ -35,17 +36,18 @@ def context_tokens(transcript):
             n = sum(u.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
                                             "cache_creation_input_tokens"))
             last = n or last
-    return last
+            first = first or n
+    return first, last
 
 
 def prompt(event):
-    tokens = context_tokens(event["transcript_path"])
+    start, tokens = context_tokens(event["transcript_path"])
     try:
         state = json.loads(STATE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         state = {}
     sid = event.get("session_id", "")
-    if tokens < NUDGE_TOKENS or tokens < state.get(sid, 0) + NUDGE_TOKENS:
+    if tokens < state.get(sid, start) + NUDGE_TOKENS:
         return
     state[sid] = tokens
     STATE.parent.mkdir(parents=True, exist_ok=True)

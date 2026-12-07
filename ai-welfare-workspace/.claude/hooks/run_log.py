@@ -254,8 +254,8 @@ def haiku_slug(request):
            "--strict-mcp-config", "--no-session-persistence", "--output-format", "json",
            "--system-prompt", "You give tasks short, descriptive filenames."]
     try:
-        r = subprocess.run(cmd, input=prompt, cwd=tempfile.gettempdir(), env=env, capture_output=True, text=True,
-                           timeout=NAMER_TIMEOUT)
+        r = subprocess.run(cmd, input=prompt, cwd=tempfile.gettempdir(), env=env, capture_output=True,
+                           encoding="utf-8", timeout=NAMER_TIMEOUT)
         reply = str(json.loads(r.stdout or "{}").get("result") or "")
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         print(f"run_log.py: naming the run with Haiku failed ({type(e).__name__}); using its first words",

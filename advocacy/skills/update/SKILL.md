@@ -17,5 +17,7 @@ installers updates with `python3 scripts/update.py` instead.)
    and rewrites the workspace's own files).
 3. Tell them in a few lines what it printed, and that the update loads in their next session.
 
-The workspace's updates come straight from GitHub, so the plugin itself rarely needs updating; if it does, the person
-can update it in the Claude app's Plugins panel or with `claude plugin update advocacy`.
+The workspace's updates come straight from GitHub, so the plugin itself rarely needs updating. It doesn't update by
+itself (Claude Code leaves auto-update off for marketplaces that aren't Anthropic's). If it needs to: in a terminal,
+`claude plugin update advocacy@sentience-project`; or `/plugin` in a Claude Code session, the Marketplaces tab, this
+marketplace, then **Update marketplace** (auto-update can be turned on there too).

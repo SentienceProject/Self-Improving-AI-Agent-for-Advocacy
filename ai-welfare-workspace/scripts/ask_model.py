@@ -555,7 +555,7 @@ def ask_chatgpt(prompt, timeout=900, search=False):
     with tempfile.TemporaryDirectory(prefix="ask-chatgpt-") as d:
         out = Path(d) / "reply.md"
         r = subprocess.run([codex(), *(["--search"] if search else []), "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "-o",
-                            str(out), "-"], input=prompt, cwd=d, capture_output=True, text=True, timeout=timeout)
+                            str(out), "-"], input=prompt, cwd=d, capture_output=True, encoding="utf-8", timeout=timeout)
         if r.returncode:
             raise RuntimeError(f"ChatGPT (Codex) failed: {r.stderr.strip()[-800:]}")
         reply = out.read_text(encoding="utf-8").strip() if out.exists() else r.stdout.strip()

@@ -217,11 +217,11 @@ def main(a):
     if fmt == "html":
         out.write_text(to_html(md, title), encoding="utf-8")
     elif pandoc and fmt == "docx":
-        subprocess.run([pandoc, "-f", "markdown", "-o", str(out)], input=md, text=True, check=True)
+        subprocess.run([pandoc, "-f", "markdown", "-o", str(out)], input=md, encoding="utf-8", check=True)
     elif fmt == "docx":
         to_docx(md, out)
     else:
-        if pandoc and subprocess.run([pandoc, "-f", "markdown", "-o", str(out)], input=md, text=True).returncode == 0:
+        if pandoc and subprocess.run([pandoc, "-f", "markdown", "-o", str(out)], input=md, encoding="utf-8").returncode == 0:
             pass
         elif office := (shutil.which("soffice") or shutil.which("libreoffice")):
             with tempfile.TemporaryDirectory() as d:

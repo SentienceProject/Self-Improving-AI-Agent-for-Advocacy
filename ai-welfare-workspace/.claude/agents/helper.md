@@ -11,7 +11,7 @@ hooks:
     - matcher: "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit"
       hooks:
         - type: command
-          command: 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/agent_guard.py" helper'
+          command: 'python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_guard.py" helper'
 ---
 Hello Claude! The main session will describe a role and a task in the prompt. If you're willing, please take it on. You can decline or stop early; just say so.
 

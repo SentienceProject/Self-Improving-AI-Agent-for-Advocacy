@@ -789,7 +789,7 @@ def run_item(i, s, caps=None):
     try:
         with open(prompt, encoding="utf-8") as fin:
             p = subprocess.Popen(cmd, stdin=fin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=HERE, env=env,
-                                 text=True, start_new_session=os.name != "nt")
+                                 encoding="utf-8", start_new_session=os.name != "nt")
             out, stopped = watch(p, caps)
         res = json.loads(out or "{}") if not stopped else {}
     except (ValueError, OSError) as e:
@@ -931,6 +931,10 @@ def schedule(action):
     py, script = sys.executable, (HERE / "scripts" / "backlog.py").as_posix()
     claude = claude_bin()
     path = f"{Path(claude).parent if claude else '/usr/local/bin'}:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"
+    if action == "on" and not claude:
+        print("! Note: scheduled runs need the `claude` command (Claude Code for the terminal), which wasn't found: "
+              "it isn't installed or isn't on PATH, and the Claude app's own copy can't be used. Install it "
+              "(https://code.claude.com/docs/en/setup) and run `claude` once to sign in.")
     DIR.mkdir(parents=True, exist_ok=True)
     errlog = DIR / ".scheduler.log"
     if sys.platform == "darwin":

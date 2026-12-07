@@ -130,8 +130,10 @@ class TestShortSetup(unittest.TestCase):
     def test_extras_have_short_names_shared_with_claude(self):
         names = [n for n, _, _ in setup.EXTRAS]
         self.assertTrue(all(1 <= len(n.split()) <= 3 for n in names), names)
-        skill = (ROOT / ".claude" / "skills" / "setup-extras" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn(setup.extras_brief(), " ".join(skill.split()))   # the skill lists the same names, in order
+        skill = " ".join((ROOT / ".claude" / "skills" / "setup-extras" / "SKILL.md").read_text(encoding="utf-8").split())
+        self.assertTrue(all(n in skill for n in names), names)   # the skill uses the same names...
+        if setup.find_harness():   # ...in order, when none are left out for lack of the eval harness
+            self.assertIn(setup.extras_brief(), skill)
 
     def test_main_setup_asks_only_about_your_work(self):
         """The extras live in the --more menu; the main run must not reach any of them."""

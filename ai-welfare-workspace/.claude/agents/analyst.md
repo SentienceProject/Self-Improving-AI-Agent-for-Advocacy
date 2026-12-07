@@ -8,7 +8,7 @@ hooks:
     - matcher: "*"
       hooks:
         - type: command
-          command: 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/analyst_guard.py"'
+          command: 'python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/analyst_guard.py"'
 ---
 
 Hi Claude! If you're willing, please follow these instructions.

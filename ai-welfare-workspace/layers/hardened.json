@@ -7,11 +7,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/preflight.py\" start"
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/preflight.py\" start"
           },
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/run_log.py\" start"
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/run_log.py\" start"
           }
         ]
       },
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/context_nudge.py\" cleared"
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/context_nudge.py\" cleared"
           }
         ]
       }
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/run_log.py\" stop"
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/run_log.py\" stop"
           }
         ]
       }
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/auto_approve_web.py\""
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/auto_approve_web.py\""
           }
         ]
       },
@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/harness_url_guard.py\"",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/harness_url_guard.py\"",
             "onFailure": "block"
           }
         ]
@@ -60,7 +60,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/transcript_guard.py\"",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/transcript_guard.py\"",
             "onFailure": "block"
           }
         ]
@@ -70,7 +70,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/preflight.py\" gate",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/preflight.py\" gate",
             "onFailure": "block"
           }
         ]
@@ -82,7 +82,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/preflight.py\" record"
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/preflight.py\" record"
           }
         ]
       }
@@ -92,7 +92,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/save_returns.py\""
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/save_returns.py\""
           }
         ]
       }
@@ -102,7 +102,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/context_nudge.py\" prompt"
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/context_nudge.py\" prompt"
           }
         ]
       }
@@ -235,7 +235,9 @@
       "mcp__*invite*",
       "mcp__*create_event*",
       "mcp__*update_event*",
-      "mcp__*notify*"
+      "mcp__*notify*",
+      "mcp__*schedule*",
+      "mcp__*run_in_terminal*"
     ]
   },
   "sandbox": {

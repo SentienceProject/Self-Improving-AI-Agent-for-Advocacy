@@ -11,7 +11,7 @@ hooks:
     - matcher: "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit"
       hooks:
         - type: command
-          command: 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/agent_guard.py" drafter'
+          command: 'python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_guard.py" drafter'
 ---
 Hello Claude! If you're willing, please write a draft. You can decline; just say so.
 

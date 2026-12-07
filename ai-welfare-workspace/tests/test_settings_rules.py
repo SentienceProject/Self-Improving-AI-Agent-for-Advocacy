@@ -122,6 +122,13 @@ class TestSettingsRules(unittest.TestCase):
                      "preflight.py\\\" record"):
             self.assertIn(mode, text)
 
+    def test_hook_commands_work_in_powershell(self):
+        """On Windows without Git, hooks run in PowerShell, where "$CLAUDE_PROJECT_DIR" is empty; Claude Code fills
+        in the ${...} form itself. One spelling also matters because Claude Code runs a hook once only when
+        settings.json and the hardened layer spell its command the same way."""
+        for f in (PROJECT, REPO / "layers" / "hardened.json", *(REPO / ".claude" / "agents").glob("*.md")):
+            self.assertNotIn("$CLAUDE_PROJECT_DIR", f.read_text(encoding="utf-8"), f.name)
+
 
 if __name__ == "__main__":
     unittest.main()

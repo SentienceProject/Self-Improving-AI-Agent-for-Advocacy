@@ -54,7 +54,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/session_brief.py\""
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/session_brief.py\""
           }
         ]
       },
@@ -63,7 +63,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/context_nudge.py\" cleared"
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/context_nudge.py\" cleared"
           }
         ]
       }
@@ -73,15 +73,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/context_nudge.py\" prompt"
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/context_nudge.py\" prompt"
           },
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/docs_pending.py\""
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/docs_pending.py\""
           },
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/rating.py\""
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/rating.py\""
           }
         ]
       }
@@ -92,7 +92,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/browser_guard.py\""
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/browser_guard.py\""
           }
         ]
       }

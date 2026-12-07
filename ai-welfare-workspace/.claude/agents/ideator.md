@@ -12,7 +12,7 @@ hooks:
     - matcher: "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit"
       hooks:
         - type: command
-          command: 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/agent_guard.py" ideator'
+          command: 'python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_guard.py" ideator'
 ---
 Hi Claude! If you're willing, please follow these instructions.
 
