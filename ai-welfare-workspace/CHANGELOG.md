@@ -82,6 +82,10 @@ number means something you set up may need redoing, and the entry says what.
     its update; in a git download, run `python3 setup.py --reapply` after updating.
   - The plugin offers a waiting update once more after a `/clear`, which used to lose the offer for the day.
   - `notify.py --setup` no longer stops with an error at "Press Enter" when there's no terminal.
+- **Drafts on your other device.** When you follow a session from your phone or another computer, you can't open
+  files on the computer the session runs on. Claude now sends you each finished draft, and any file you ask to see,
+  as a file card in the conversation (Claude Code's `SendUserFile` tool, where the session has it). Drafts are still
+  saved in the outbox.
 
 ## 1.0.0 — 2026-11-24
 

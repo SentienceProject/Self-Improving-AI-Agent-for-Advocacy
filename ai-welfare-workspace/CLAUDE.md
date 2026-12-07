@@ -59,7 +59,7 @@ The format follows the deliverable: an email looks like an email, an op-ed like 
 
 Keep workspace machinery out of the deliverable: no run IDs, agent names, finding numbers, verifier notes or inline `[unsourced]` tags. If a claim can't be sourced, cut it or say so in plain words in the notes. Mark genuine speculation in plain language ("this is a guess, but…").
 
-Save drafts as `workspace/outbox/<run-id>-<slug>.md` in hardened mode, or `workspace/outbox/<YYYY-MM-DD>-<slug>.md` otherwise; if that file already exists, add `-2`, `-3`… rather than overwrite it.
+Save drafts as `workspace/outbox/<run-id>-<slug>.md` in hardened mode, or `workspace/outbox/<YYYY-MM-DD>-<slug>.md` otherwise; if that file already exists, add `-2`, `-3`… rather than overwrite it. If the session has the `SendUserFile` tool, also send me each finished draft with it, once, and any other file I ask to see. Don't send working files.
 
 After delivering a draft, end your reply with one line: "How useful was this, 1 to 10? (the number first, then a word on why if you like, ending with *; I won't see it) `<draft path>`". A hook saves my answer and keeps it from you, so you won't see it. If I rate a draft some other way you do see (in words, or later), record it with `python3 scripts/feedback.py <1-10> <draft path> "<my reason>"`. If I don't answer, don't ask again.
 
