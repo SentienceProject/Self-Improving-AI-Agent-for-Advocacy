@@ -1576,7 +1576,7 @@ def start_tests(harness, log=print):
     with logf.open("a", encoding="utf-8") as out:
         subprocess.Popen([sys.executable, str(harness), "tick"], cwd=str(harness.parent), env=env, stdout=out,
                          stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
-    log(f"eval harness: test queue advancing in the background (log: {logf.relative_to(WS)})")
+    log(f"eval harness: checking its test queue in the background (anything it does goes to {logf.relative_to(WS)})")
 
 
 def recent_auto(days=14):

@@ -173,6 +173,9 @@ class TestSensor(unittest.TestCase):
         self.assertEqual(self.run_sensor()[0], 0)                    # nothing new
         self.assertEqual(S.steady("Claude 5 is out · 97 points · 5 hours ago · 40 comments"), "Claude 5 is out")
         self.assertEqual(S.steady("Launched 3 days ago, 2.1K stars"), "Launched")
+        for loose in ("9 minutes", "34m 42s 34 minutes 42 seconds", "29 posts", "December 8, 2026"):
+            self.assertEqual(S.steady(loose), "", loose)
+        self.assertEqual(S.clean(["x" * 399 + " cut here"]), ["x" * 399])   # no trailing space: it never matched
 
     def test_saved_copies_from_before_this_update_do_not_flood(self):
         news = "https://example.org/news"

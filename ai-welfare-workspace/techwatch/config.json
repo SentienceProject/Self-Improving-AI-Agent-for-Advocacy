@@ -95,6 +95,12 @@
         "why": "API features (tools, thinking, caching, agents)"
       },
       {
+        "id": "fable-on-your-plan",
+        "url": "https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan",
+        "type": "html",
+        "why": "Which plans include Fable models and on what terms (plan access decided two proposals in November)"
+      },
+      {
         "id": "agent-sdk-python-releases",
         "url": "https://github.com/anthropics/claude-agent-sdk-python/releases.atom",
         "type": "atom",

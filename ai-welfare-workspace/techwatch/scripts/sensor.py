@@ -41,7 +41,14 @@ ATOM = "{http://www.w3.org/2005/Atom}"
 
 # Lines that change on every fetch and mean nothing: download counts, "3 hours ago".
 VOLATILE = re.compile(r"^(?:[\d.,]+\s*[KMB]?|\d+\s+(?:second|minute|hour|day|week|month|year)s?\s+ago"
-                      r"|yesterday|showing \d+ of \d+.*)$", re.I)
+                      r"|yesterday|showing \d+ of \d+.*"
+                      # On their own line, these come loose from their titles when a layout changes, or change daily:
+                      # a reading time or video length ("9 minutes", "34m 42s"), a count ("29 posts"), and a date
+                      # in full ("December 8, 2026", anthropic.com/news's daily banner; item dates are "Dec 5, 2026")
+                      r"|(?:\d+\s*(?:h|m|s|mins?|hours?|minutes?|seconds?)\b\s*)+(?:read)?"
+                      r"|\d+\s+(?:posts?|articles?|stories|results?|items?|entries)"
+                      r"|(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+                      r" \d{1,2}, \d{4})$", re.I)
 # The same inside a line ("42 points · 3 hours ago · 17 comments"): taken out, so the rest of the line can be
 # compared from one fetch to the next.
 VOLATILE_PART = re.compile(r"\b(?:\d+|an?)\s+(?:second|minute|hour|day|week|month|year)s?\s+ago\b|\byesterday\b|"
@@ -147,11 +154,11 @@ def steady(line: str) -> str:
 def clean(lines) -> list[str]:
     seen, out = set(), []
     for l in lines:
-        l = steady(l)
-        if len(l) < 4 or l in seen:
+        l = steady(l)[:400].rstrip()   # rstrip: a cut just after a space left a line that never matched its
+        if len(l) < 4 or l in seen:     # saved copy, so it was "new" every day (2026-12-08)
             continue
         seen.add(l)
-        out.append(l[:400])
+        out.append(l)
     return out
 
 

@@ -1134,6 +1134,17 @@ class TestSensor(unittest.TestCase):
             text = self.run_main(root, "<li>Story one · 9 points · 8 hours ago</li><li>Other story</li>")
             self.assertIn("No new lines", text)
 
+    def test_long_lines_and_loose_bits_are_not_news_every_day(self):
+        cut_after_space = "<li>" + "x" * 399 + " and the rest of a long release note</li><li>Other story</li>"
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.run_main(root, cut_after_space)
+            self.assertIn("No new lines", self.run_main(root, cut_after_space).split("Sensor re-run")[-1])
+        for loose in ("9 minutes", "5 min read", "34m 42s 34 minutes 42 seconds", "29 posts", "December 8, 2026"):
+            self.assertEqual(self.S.steady(loose), "", loose)
+        for kept in ("### December 8, 2026", "Dec 5, 2026", "Claude 5 in 9 minutes"):
+            self.assertEqual(self.S.steady(kept), kept)
+
     def test_feed_with_html_entities_or_bad_xml(self):
         feed = ('<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Claude&nbsp;5 &amp; R&D</title>'
                 '<updated>2026-11-25</updated><link href="https://x/2"/></entry></feed>')
