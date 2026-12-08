@@ -28,13 +28,13 @@ and add it. Then click the new marketplace, and click **Add to this computer** n
 
 ## Use
 
-1. Open a new, empty folder: in the app, click **+ New**, then **Start from scratch** below the message box, then
-   **Open a folder** ([picture](../docs/images/open-a-folder.png)); in the window that opens, click **New folder**
-   (for example `Advocacy` in your Documents) and choose it. Already opened a folder with other files? Claude can
-   make an `Advocacy` folder inside it instead.
+1. In the app, click **+ New**, then **Start from scratch** below the message box
+   ([picture](../docs/images/open-a-folder.png)). (Or open a new, empty folder with **Open a folder**; in a terminal,
+   run `claude` in one.)
 2. Say hello, and say yes when Claude offers to set up the workspace (no offer? type `/advocacy:start`; that
-   happens on Windows computers without Python). Claude checks Python, downloads the workspace (about 1 MB) into the
-   folder and sets it up.
+   happens on Windows computers without Python). Claude checks Python, makes a folder for your work (`Advocacy` in
+   your Documents, unless you choose another), downloads the workspace (about 1 MB) into it and sets it up. When the
+   app asks whether to trust the folder, say yes.
 3. Start a new session in the same folder. Claude asks three short questions about your work, offers the optional
    extras, and you're ready.
 

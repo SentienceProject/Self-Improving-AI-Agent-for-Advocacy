@@ -7,39 +7,37 @@ posted or published without your OK. **No coding knowledge needed.**
 
 ## Getting started
 
-You need a Claude Pro plan (or higher). Everything else is free, and there's nothing to type in a terminal.
+You need a Claude Pro plan (or higher). Everything else is free.
 
-1. **Install the Claude app** on your computer: [download it here](https://claude.com/download) (Mac or Windows; on
-   Linux it's in beta). Open the downloaded file to install it, then sign in to your Claude account.
+1. **Install the Claude app** on your computer: [download it here](https://claude.com/download) (Mac or Windows). Open the downloaded file to install it, then sign in to your Claude account. (On Linux, use the terminal install below ("Prefer a terminal?") instead: the app's Linux version is a beta for Ubuntu and Debian only, and this setup hasn't been tested with it.)
 
 2. **Switch to Claude Code.** In the app, click the **</>** button at the top of the side panel, next to the
    chat-bubble button:
 
    ![The chat and </> buttons at the top of the Claude app's side panel](docs/images/code-button.png)
 
-3. **Add the advocacy plugin** (once). Click **Plugins** in the side panel, click the black **Add** button to the
-   right of the search bar, and choose **Add marketplace**. Paste this name and add it:
+3. **Add the advocacy plugin** (once). Click **Plugins** in the side panel. Then, click the black **Add** button to the
+   right of the search bar, choose **Add marketplace**, and choose **Add from a repository**. Paste this name and add it:
 
        SentienceProject/Self-Improving-AI-Agent-for-Advocacy
 
    Then click the new marketplace, and click **Add to this computer** next to **Advocacy workspace**.
 
-4. **Make a folder for your work and open it.** Click **+ New**. Below the message box, click **Start from scratch**,
-   then **Open a folder**:
+4. **Say hello.** Click **+ New** on the side panel, then **Start from scratch** below the message box, and say hello.
 
    ![The message box, with "This computer" and "Start from scratch" below it](docs/images/open-a-folder.png)
 
-   In the window that opens, go to your Documents, click **New folder**, name it `Advocacy`, and choose it.
+   Claude offers to set up the advocacy workspace: say yes. (No offer? Type `/advocacy:start`. That happens on
+   Windows computers without Python.) It makes a folder for your work (`Advocacy` in your Documents, unless you
+   choose another), downloads the workspace (about 1 MB) into it and sets it up, asking before each step. When the
+   app asks whether to trust the folder, say yes. If your computer needs Python, Claude installs it first and then
+   asks you to close the app completely and open it again. (Setting up on Windows without Python hasn't been tested
+   with these steps yet.)
 
-5. **Say hello.** Claude offers to set up the advocacy workspace in the folder: say yes. (No offer? Type
-   `/advocacy:start`. That happens on Windows computers without Python.) It downloads the workspace (about 1 MB)
-   and sets it up, asking before each step. If your computer needs Python, Claude installs it first and then asks
-   you to close the app completely and open it again.
-
-6. **Start a new session in the same folder** (**+ New**, then under **Start from scratch** pick `Advocacy`, or
-   **Open a folder** again), so the workspace's instructions and safety rules load, and say hello again. Claude asks
-   three short questions about your work (skip any you like) and offers the optional extras. From then on, open
-   this folder whenever you want to work on advocacy, and just ask for what you need.
+5. **Start a new session in that folder** (**+ New**, then under **Start from scratch** pick `Advocacy`), so the
+   workspace's safety rules load in full, and say hello again. Claude asks three short questions about your work
+   (skip any you like) and offers the optional extras. From then on, open this folder whenever you want to work on
+   advocacy, and just ask for what you need.
 
 Claude checks for new versions of the workspace once a day and asks before updating. Your own files are never
 touched. More about the plugin: [advocacy/](advocacy/).

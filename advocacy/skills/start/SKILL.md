@@ -12,7 +12,11 @@ copy: its own instructions, ask-first rules and hooks load from there, in a new 
    called "Advocacy" in their Documents). If it holds other files (their Documents folder, say), offer to make a new
    folder `Advocacy` inside it and set up there: use that folder's full path in step 3, and in step 4 tell them to
    open that folder in the new session. If it looks like another project, ask before anything. Never set it up in
-   their home folder itself.
+   their home folder itself. **A temporary folder** (the Claude app's "Start from scratch" without a folder gives the
+   session a scratch folder that is deleted with the session; the app tells you when that's the case): ask where the
+   workspace should live, suggesting `Advocacy` in their Documents, make that folder, and use its full path in step
+   3. If you have a tool to move this session to another folder (in the app, `change_directory`), move there too;
+   the app then asks them to trust the folder, and they should say yes.
 2. **Check Python.** The workspace's hooks run `python3`. Run `python3 --version`. If that fails, or the version is
    below 3.10: on Windows, offer to install Python with `winget install -e --id Python.Python.3.13 --scope user`
    (after their yes) and then make the `python3` command, as the repository's `install.ps1` does (copy
