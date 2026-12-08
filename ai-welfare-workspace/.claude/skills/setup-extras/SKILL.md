@@ -1,6 +1,7 @@
 ---
 name: setup-extras
 description: Walk the operator through the workspace's optional extras in conversation, so they never need a terminal for them - importing their AI chats (and drafting their profile, ethics and writing style from them), phone notifications, the safety mode, their paper corpus, using sessions from their phone, the backlog, tech watch, and the eval harness's judges. Use when they ask what else can be set up, ask to set one of these up, or the session start mentions the optional extras.
+background: false
 ---
 
 # Setting up the extras in conversation

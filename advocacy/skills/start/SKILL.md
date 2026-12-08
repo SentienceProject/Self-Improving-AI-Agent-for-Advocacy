@@ -1,6 +1,7 @@
 ---
 name: start
 description: Set up the advocacy workspace (a research, writing and fact-checking assistant for people working on the welfare of animals, digital minds and other neglected beings) in the current folder. Use when the person asks to set up or start the advocacy workspace, or wants help with advocacy work in an empty folder.
+background: false
 ---
 
 # Setting up the advocacy workspace in this folder

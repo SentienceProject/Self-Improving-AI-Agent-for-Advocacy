@@ -1,6 +1,7 @@
 ---
 name: connect
 description: Help the operator connect an outside service (reference manager, cloud drive, notes app, email, calendar, a database) to Claude through a connector or MCP server, safely. Use when they ask to connect something, or ask what Claude could connect to.
+background: false
 ---
 
 # Connecting an outside service

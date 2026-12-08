@@ -1,6 +1,7 @@
 ---
 name: techwatch
 description: Explain what tech watch has found and help the operator decide on it, or help them set up or adjust tech watch. Use when they ask about tech watch, new tools, updates, proposals or "what's new", or when the session-start note mentions tech watch.
+background: false
 ---
 
 # Tech watch, for the operator

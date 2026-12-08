@@ -1,6 +1,7 @@
 ---
 name: my-ethics
 description: Interview the operator about their ethical views and write their own my/ETHICS_SHORT.md, which comes first everywhere in this workspace, with the default ethics file filling in where theirs is silent or unsure. Use when they want the workspace to reflect their own framework, or ask about changing the ethics files.
+background: false
 ---
 
 # Writing the operator's own ethics file
