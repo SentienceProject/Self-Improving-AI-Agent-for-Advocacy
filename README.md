@@ -9,30 +9,36 @@ posted or published without your OK. **No coding knowledge needed.**
 
 You need a Claude Pro plan (or higher). Everything else is free.
 
-1. **Install the Claude app** on your computer: [download it here](https://claude.com/download) (Mac or Windows). Open the downloaded file to install it, then sign in to your Claude account. (On Linux, use the terminal install below ("Prefer a terminal?") instead: the app's Linux version is a beta for Ubuntu and Debian only, and this setup hasn't been tested with it.)
+1. **Install the Claude app** on your computer: [download it here](https://claude.com/download) (Mac or Windows).
+   Open the downloaded file to install it (if Windows asks "Do you want to allow this app to make changes to your
+   device?", say yes), then sign in to your Claude account.
+
+   On Linux, use the terminal install below ("Prefer a terminal?") instead: the app's Linux version is a beta for
+   Ubuntu and Debian only, and this setup hasn't been tested with it.
 
 2. **Switch to Claude Code.** In the app, click the **</>** button at the top of the side panel, next to the
    chat-bubble button:
 
    ![The chat and </> buttons at the top of the Claude app's side panel](docs/images/code-button.png)
 
-3. **Add the advocacy plugin** (once). Click **Plugins** in the side panel. Then, click the black **Add** button to the
-   right of the search bar, choose **Add marketplace**, and choose **Add from a repository**. Paste this name and add it:
+3. **Add the advocacy plugin** (once). Click **Explore** in the side panel (or click **Plugins** if you see the tab). Click the black
+   **Add** button to the right of the search bar, choose **Add marketplace**, then **Add from a repository**. Paste
+   this name and click **Sync**:
 
        SentienceProject/Self-Improving-AI-Agent-for-Advocacy
 
-   Then click the new marketplace, and click **Add to this computer** next to **Advocacy workspace**.
+   The app opens the new marketplace. Click **Add to this computer** next to **Advocacy workspace**. When it says
+   the plugin "may include components that run code", click **Continue**.
 
-4. **Say hello.** Click **+ New** on the side panel, then **Start from scratch** below the message box, and say hello.
+4. **Ask Claude to set it up.** Click **+ New** on the side panel, then **Start from scratch** below the message box,
+   and type: *Please set up the advocacy workspace*
 
    ![The message box, with "This computer" and "Start from scratch" below it](docs/images/open-a-folder.png)
 
-   Claude offers to set up the advocacy workspace: say yes. (No offer? Type `/advocacy:start`. That happens on
-   Windows computers without Python.) It makes a folder for your work (`Advocacy` in your Documents, unless you
-   choose another), downloads the workspace (about 1 MB) into it and sets it up, asking before each step. When the
-   app asks whether to trust the folder, say yes. If your computer needs Python, Claude installs it first and then
-   asks you to close the app completely and open it again. (Setting up on Windows without Python hasn't been tested
-   with these steps yet.)
+   (If Claude doesn't take it up, type `/advocacy:start`.) Claude makes a folder for your work (`Advocacy` in your
+   Documents, unless you choose another), downloads the workspace (about 1 MB) into it and sets it up, asking before
+   each step. When the app asks whether to trust the folder, say yes. If your computer needs Python, Claude
+   installs it first and then asks you to close the app completely and open it again.
 
 5. **Start a new session in that folder** (**+ New**, then under **Start from scratch** pick `Advocacy`), so the
    workspace's safety rules load in full, and say hello again. Claude asks three short questions about your work
@@ -127,7 +133,7 @@ default Claude Code (run `claude` in any other folder) rather than waiting for m
 - **Standalone pieces anyone can install:** the fact-checking ([`fact-check/`](fact-check/)), the backlog
   ([`backlog/`](backlog/), for Claude chat or Claude Code), and tech watch ([`tech-watch/`](tech-watch/)).
 - **Status.** Version 1.0.0. Tested with Claude Code 2.1.331 on Linux (WSL2), and partly on Windows without WSL2.
-  Setting up with the plugin in the Claude app was tried on Windows by the maintainer; macOS is untested so far.
+  Setting up with the plugin in the Claude app was tried on Windows by the maintainer, with and without Python; macOS is untested so far.
   Reports are welcome: open an issue.
 
 ## License and intended use

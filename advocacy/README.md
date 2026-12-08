@@ -11,13 +11,14 @@ Tried by the maintainer in the Claude app on Windows; please open an issue if so
 ## Install
 
 You need a Claude Pro plan (or higher) and the [Claude app](https://claude.com/download) on your computer (Mac or
-Windows; Linux in beta), or Claude Code in a terminal. The workspace's helpers use Python 3.10 or newer; if it's
+Windows), or Claude Code in a terminal (the way to go on Linux). The workspace's helpers use Python 3.10 or newer; if it's
 missing, Claude offers to install it.
 
 **In the Claude app:** click the **</>** button at the top of the side panel to switch to Claude Code
-([picture](../docs/images/code-button.png)). Click **Plugins** in the side panel, then the black **Add** button to the
-right of the search bar, and choose **Add marketplace**. Paste `SentienceProject/Self-Improving-AI-Agent-for-Advocacy`
-and add it. Then click the new marketplace, and click **Add to this computer** next to **Advocacy workspace**.
+([picture](../docs/images/code-button.png)). Click **Explore** in the side panel, then the black **Add** button to the
+right of the search bar, and choose **Add marketplace**, then **Add from a repository**. Paste
+`SentienceProject/Self-Improving-AI-Agent-for-Advocacy` and click **Sync**. The app opens the new marketplace: click
+**Add to this computer** next to **Advocacy workspace**, and **Continue** when it says the plugin may run code.
 
 **In Claude Code in a terminal:**
 
@@ -31,10 +32,9 @@ and add it. Then click the new marketplace, and click **Add to this computer** n
 1. In the app, click **+ New**, then **Start from scratch** below the message box
    ([picture](../docs/images/open-a-folder.png)). (Or open a new, empty folder with **Open a folder**; in a terminal,
    run `claude` in one.)
-2. Say hello, and say yes when Claude offers to set up the workspace (no offer? type `/advocacy:start`; that
-   happens on Windows computers without Python). Claude checks Python, makes a folder for your work (`Advocacy` in
-   your Documents, unless you choose another), downloads the workspace (about 1 MB) into it and sets it up. When the
-   app asks whether to trust the folder, say yes.
+2. Type *Please set up the advocacy workspace* (or `/advocacy:start`). Claude checks Python, makes a folder for your
+   work (`Advocacy` in your Documents, unless you choose another), downloads the workspace (about 1 MB) into it and
+   sets it up. When the app asks whether to trust the folder, say yes.
 3. Start a new session in the same folder. Claude asks three short questions about your work, offers the optional
    extras, and you're ready.
 
