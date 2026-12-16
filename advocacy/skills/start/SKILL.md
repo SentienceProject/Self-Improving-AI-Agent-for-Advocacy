@@ -16,8 +16,7 @@ copy: its own instructions, ask-first rules and hooks load from there, in a new 
    their home folder itself. **A temporary folder** (the Claude app's "Start from scratch" without a folder gives the
    session a scratch folder that is deleted with the session; the app tells you when that's the case): ask where the
    workspace should live, suggesting `Advocacy` in their Documents, make that folder, and use its full path in step
-   3. If you have a tool to move this session to another folder (in the app, `change_directory`), move there too;
-   the app then asks them to trust the folder, and they should say yes.
+   3 (and you'll move the session there after it, in step 3).
 2. **Check Python.** The workspace's hooks run `python3`. Run `python3 --version`. If that fails, or the version is
    below 3.10: on Windows, offer to install Python with `winget install -e --id Python.Python.3.13 --scope user`
    (after their yes) and then make the `python3` command, as the repository's `install.ps1` does (copy
@@ -37,10 +36,25 @@ copy: its own instructions, ask-first rules and hooks load from there, in a new 
    If `${CLAUDE_PLUGIN_ROOT}` isn't filled in above, find the plugin's copy with
    `ls -d ~/.claude/plugins/cache/*/advocacy/*/scripts/workspace_sync.py` (on Windows, the same under
    `%USERPROFILE%\.claude\plugins\cache`) and use the newest one.
-4. **Then tell them, briefly:** it's set up; start a new session in this folder so the workspace's instructions and
-   safety rules load (in the Claude app: **+ New**, then under **Start from scratch** pick this folder, or **Open a folder**; in a terminal, /exit then `claude`); in
-   that session Claude asks three short questions about their work and offers the optional extras. When a new
-   version is published, Claude offers it at the start of a session (it checks at most once a day).
+   If you made a new folder in step 1 and have a tool to move this session to another folder (in the app,
+   `change_directory`), move the session there right after the setup succeeds, in the same turn: the app moves it
+   when your turn ends and loads the folder's instructions then, so they must already be there. The app asks them
+   to trust the folder: they should say yes.
+4. **Then tell them, briefly, that it's set up, and what's next.** When a new version is published, Claude offers it
+   at the start of a session (it checks at most once a day).
+   - **Carry on here** if you moved this session into the workspace folder (step 3) and didn't install Python. The
+     app moves the session when your turn ends and then loads the workspace's instructions, ask-first rules and
+     skills, but not its start-up hook. Tell them to say hello (or anything) to begin. On their next message, check
+     that a note says the session moved there and shows the workspace's CLAUDE.md. Then run its start-up hook once,
+     from the workspace folder, with empty input (Bash: `python3 .claude/hooks/session_brief.py < /dev/null`;
+     PowerShell: `$null | python3 .claude/hooks/session_brief.py`). Its output is JSON: pass on any
+     `systemMessage` lines that need them, and follow its `additionalContext` (the welcome, the three short
+     questions about their work, the optional extras). If the note isn't there, ask for a new session as below.
+   - **Otherwise, a new session:** if Python was installed, they first quit the Claude app completely (including
+     from the system tray) and open it again. Then they start a new session in the folder so the workspace's
+     instructions and safety rules load (in the Claude app: **+ New**, then under **Start from scratch** pick the
+     folder, or **Open a folder**; in a terminal, /exit then `claude`). In that session Claude asks three short
+     questions about their work and offers the optional extras.
 
-Don't start on an advocacy task in this session: the workspace's rules (nothing goes out without their OK, fact
-checks, their ethics) only load in the new one.
+Don't start on an advocacy task until the workspace's rules (nothing goes out without their OK, fact checks, their
+ethics) have loaded: in the new session, or here after the move.

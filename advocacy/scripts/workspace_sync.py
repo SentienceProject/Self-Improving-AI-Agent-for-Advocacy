@@ -224,8 +224,9 @@ def install(dest):
     print(f"Set up the workspace (version {version}) in {dest}: {len(files)} files."
           + ("" if ok else f"\nIts setup didn't finish ({out[-300:]}); it runs again by itself at the start of the "
                            "next session."))
-    print("Next: start a new session in this folder, so Claude Code loads the workspace's instructions, rules and "
-          "hooks. In the Claude app: + New, then pick this folder under Start from scratch; in a terminal: /exit, then claude.")
+    print("Next: Claude Code loads the workspace's instructions, rules and hooks in a new session in this folder (in "
+          "the Claude app: + New, then pick this folder under Start from scratch; in a terminal: /exit, then claude). "
+          "The plugin's start skill says when this session can carry on there instead.")
 
 
 def status(dest, quiet=False, timeout=10):
