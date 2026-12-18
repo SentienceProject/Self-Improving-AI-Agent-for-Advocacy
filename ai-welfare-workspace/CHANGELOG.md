@@ -6,6 +6,10 @@ number means something you set up may need redoing, and the entry says what.
 
 ## Unreleased
 
+- **Your task list.** Everything sessions leave for you to do now also goes into `workspace/tasks/current.md`, and
+  moves to `done.md` when you say it's done (or tick it yourself; half done and "waiting on someone" work too).
+  `python3 scripts/tasks.py list` shows it. Follow-up briefs can be built from this list alone, for free with no
+  Claude run: setup asks, or set `"followups_source": "tasks"` in `my/notify.json`.
 - **Shorter setup.** `python3 setup.py` now asks three questions (your cause, who you are, what you want help with)
   and nothing else. The rest is optional and waits for you: `python3 setup.py --more` shows a menu (bringing in other
   AI tools' history, phone notifications, the safety mode, your paper corpus, phone access, the backlog, tech watch,

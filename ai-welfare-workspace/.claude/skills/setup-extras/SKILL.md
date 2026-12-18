@@ -34,11 +34,14 @@ one extra at a time, in plain words. The main setup (the three profile questions
    says how they download their history, how you bring it in, and how to draft each file.
 
 2. **Phone notifications** (for follow-ups). Every few days, a short list of what's waiting on them, through the free
-   ntfy app. Each brief is one read-only run (Sonnet, capped at $0.50). Not in the cloud without a scheduled task
-   (README, "Scheduled follow-up briefs").
+   ntfy app. Each brief is built from their task list alone (free), or is one read-only run (Sonnet, capped at $0.50)
+   that also looks at what changed. Not in the cloud without a scheduled task (README, "Scheduled follow-up briefs").
    - After their yes: `python3 scripts/notify.py --setup`. It prints how to install the app and their private topic
      name. Show them those steps; the topic works like a password, so never copy it into a file, draft or message.
    - Once they've subscribed: `python3 scripts/notify.py --test`, and ask whether it arrived.
+   - Ask what each follow-up should be based on: their task list only (what sessions left for them to do, in
+     `workspace/tasks/current.md`; free, no Claude run), or the task list plus a look at what changed (the read-only
+     run). Save the answer as `"followups_source": "tasks"` or `"both"` in `my/notify.json`.
    - The follow-ups' schedule is recurring: ask how many days apart (3 if they don't mind), then, after their yes,
      `python3 scripts/followups.py schedule on --days <N>`. Off again: `python3 scripts/followups.py schedule off`.
 

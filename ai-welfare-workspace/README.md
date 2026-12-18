@@ -523,16 +523,28 @@ Claude does with your logins is done as you.
   --update-firefox` now and then, or weekly from cron (it does nothing when Firefox is current or open). Your own
   Firefox policies go in `my/browser-policies.json`; the script's notes explain both.
 
+## Your task list
+
+When a session leaves something for you to do (a draft to approve and send, a decision, a step only you can take),
+it also adds it to `workspace/tasks/current.md`, so nothing waits only in an old conversation. Tell any session
+"I did T4" (or "T4 is half done: ...") and it marks the task; finished ones move to `workspace/tasks/done.md` with
+what happened. The files are yours to edit too: tick a box (`[x]` done, `[-]` dropped, `[~]` half done, `[…]`
+waiting on someone else), add notes, or write a new `## [ ] Title`. `python3 scripts/tasks.py list` shows what's
+open, deadlines first. Both files stay private, like the rest of `workspace/`. Follow-up briefs can be built from
+this list alone (below).
+
 ## Phone notifications (ntfy)
 
 [ntfy](https://ntfy.sh) is a free app that shows notifications sent to a "topic", a private name only you know.
 There's no account and no password. The workspace uses it for one thing by default, follow-up briefs, and you can
 use it for anything else you like.
 
-**Follow-up briefs.** `setup.py` asks once whether you want them and how many days apart. Every N days, a short,
-read-only Claude run looks at what changed in `workspace/` and writes `workspace/followups/<date>.md`. That file
-lists what's waiting on you (unanswered questions, drafts to approve, deadlines), suggests next steps and points
-out anything stuck. Its short phone version comes to your phone. The run can only read the workspace (no web, no
+**Follow-up briefs.** `setup.py` asks once whether you want them, how many days apart, and what they're built
+from. From your [task list](#your-task-list) only (`"followups_source": "tasks"` in `my/notify.json`), the brief is
+your open tasks, deadlines first, with no Claude run and no cost. Otherwise (`"both"`, the default) every N days, a
+short, read-only Claude run starts from your task list, looks at what changed in `workspace/` and writes
+`workspace/followups/<date>.md`. That file lists what's waiting on you (unanswered questions, drafts to approve,
+deadlines), suggests next steps and points out anything stuck. Its short phone version comes to your phone. The run can only read the workspace (no web, no
 shell, no editing) and is capped at $0.50; a typical one costs a few cents. A check runs every hour but does nothing
 until a brief is due, and never before 8am.
 

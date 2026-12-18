@@ -17,6 +17,13 @@ logs, ...) and writes workspace/followups/<date>.md. This script, not the model,
 version through scripts/notify.py. Set "followups_details": false to send only "your brief is ready" instead, so
 none of your work passes through the ntfy server.
 
+What a brief is built from ("followups_source" in my/notify.json; setup.py asks):
+  "tasks"    your task list only (workspace/tasks/current.md, scripts/tasks.py): this script writes the brief itself,
+             with no Claude run, so it costs nothing. "followups_more_tasks" can add a line for other lists, e.g.
+             {"Maintainer": "/path/to/maintainer/tasks"}.
+  "both"     (the default) the Claude run below, with your task list first.
+  "changes"  the Claude run, looking only at what changed (the briefs before the task list existed).
+
 The hourly check does nothing until a brief is due (and not before followups_after_hour, 8 by default, so it
 doesn't buzz at night). If a run fails, the next hourly check retries it, at most 3 times a day.
 """
@@ -35,6 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import notify  # noqa: E402
+import tasks as tasklist  # noqa: E402
 try:
     from style import S  # noqa: E402  (readable colours in a terminal; plain text otherwise)
 except ImportError:      # an older copy without scripts/style.py
@@ -120,6 +128,63 @@ def changed_since(ts):
     found.sort(reverse=True)
     logs = [x for x in found if x[1] == "logs"][:20]   # logs change often: don't let them crowd out drafts
     return [p for _, _, p in sorted([x for x in found if x[1] != "logs"] + logs, reverse=True)[:150]]
+
+
+SOURCES = ("tasks", "both", "changes")
+
+
+def source(cfg):
+    v = str(cfg.get("followups_source", "both")).lower()
+    return v if v in SOURCES else "both"
+
+
+def tasks_brief(cfg, today=None):
+    """(brief, phone text) from the task list alone: no model run."""
+    today = today or date.today()
+    L = tasklist.Lists(tasklist.DEFAULT_DIR)
+    L.load()
+    open_ = [t for t in L.open if t.status not in ("done", "dropped")]
+    soon = [t for t in tasklist.ordered(open_) if t.due() and t.due() <= today + timedelta(days=7)]
+    rest = [t for t in open_ if t not in soon]
+    out = [f"# Follow-ups for {today}", "", f"## Your tasks ({len(open_)} open)"]
+    if not open_:
+        out.append("Nothing on your list.")
+    if soon:
+        out += ["", "### Due within a week"] + [f"- {tasklist.summary_line(t, today)}" for t in soon]
+    if rest:
+        out += ["", "### The rest" if soon else ""] + [f"- {tasklist.summary_line(t, today)}" for t in rest]
+    more = cfg.get("followups_more_tasks") or {}
+    extra = []
+    for name, folder in (more.items() if isinstance(more, dict) else []):
+        folder = Path(os.path.expanduser(str(folder)))
+        if not (folder / "current.md").is_file():
+            continue          # not on this computer (a cloud run of a computer's list, say): say nothing rather than "0"
+        try:
+            n, due_soon = tasklist.counts(folder, today)
+        except OSError:
+            continue
+        extra.append(f"{name}: {n} open" + (f", {len(due_soon)} due within a week ("
+                                            + "; ".join(tasklist.summary_line(t, today) for t in due_soon) + ")"
+                                            if due_soon else ""))
+    if extra:
+        out += ["", "## Other lists"] + [f"- {e}" for e in extra]
+    out += ["", "The list: workspace/tasks/current.md (tick boxes there, or tell a session what you've done)."]
+    first = [f"- {tasklist.summary_line(t, today)}" for t in soon] + [f"- {e}" for e in extra]
+    later = [f"- {tasklist.summary_line(t, today)}" for t in rest]
+    phone = fit(first, later) if open_ or extra else "- Nothing on your list."
+    return "\n".join(out).replace("\n\n\n", "\n\n") + "\n", phone
+
+
+def fit(first, later):
+    """The phone lines, whole ones only: deadlines and other lists first, then the rest while there's room, then
+    "and N more"."""
+    out, lines = [], first + later
+    for i, line in enumerate(lines):
+        more = f"- and {len(lines) - i} more (see the brief)"
+        if len(phone_text("\n".join(out + [line]))) > PHONE_MAX - len(more) - 1 and i < len(lines) - 1:
+            return "\n".join(out + [more])
+        out.append(line)
+    return "\n".join(out)
 
 
 def claude_bin():
@@ -216,11 +281,13 @@ def run(scheduled=False):
             return 0      # try again at the next hourly check; doesn't count as a try
     else:
         why = "asked for"
+    today = date.today().isoformat()
+    if source(cfg) == "tasks":
+        return run_from_tasks(cfg, s, today, why)
     claude = claude_bin()
     if not claude:
         log("can't find the `claude` command; is Claude Code installed?")
         return 1
-    today = date.today().isoformat()
     s["tries"] = {today: s.get("tries", {}).get(today, 0) + 1}     # only today's count is kept
     save_state(s)
     started = time.time()
@@ -229,6 +296,7 @@ def run(scheduled=False):
               + f"\n\nToday is {today}.\n"
               + ("This is the first brief: please also sum up the workspace's current state (open questions, "
                  "pending work), not just the files below.\n" if not s.get("last_ok_ts") else "")
+              + (TASKS_NOTE if source(cfg) == "both" else "")
               + "Files changed since the last brief (a starting point, not a limit):\n"
               + ("\n".join(files) if files else "(none)") + "\n")
     OUT.mkdir(parents=True, exist_ok=True)
@@ -279,6 +347,35 @@ def run(scheduled=False):
     log(f"wrote {path.relative_to(HERE).as_posix()} (${cost:.2f})")
     if notify.ready(cfg):
         body = (phone_text(phone) if cfg.get("followups_details", True) and phone_text(phone) else
+                f"Your follow-up brief is ready: workspace/followups/{path.name}")
+        ok = notify.send(f"Follow-ups {today}", body, tags="clipboard", cfg=cfg)
+        log("phone notified" if ok else "phone notification failed (the brief is saved)")
+    return 0
+
+
+TASKS_NOTE = ("\nThe person keeps a task list, workspace/tasks/current.md: what sessions left for them to do, which they "
+              "tick off. Please read it first and build \"Needs your decision\" around it, deadlines first, giving "
+              "each task's number (like T4). If you find something waiting on them that isn't on the list, add it "
+              "under a heading \"Not on your task list yet\". Don't repeat tasks that the list marks as done.\n")
+
+
+def run_from_tasks(cfg, s, today, why):
+    """The brief from the task list alone ("followups_source": "tasks"): written here, no Claude run, no cost."""
+    started = time.time()
+    try:
+        brief, phone = tasks_brief(cfg)
+    except (OSError, SystemExit) as e:
+        log(f"failed: couldn't read the task list ({e})")
+        return 1
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = unique(OUT / f"{today}.md")
+    path.write_text(brief, encoding="utf-8")
+    s.update(last_ok_date=today, last_ok_ts=started, tries={}, failed_days=[])
+    s.pop("paused_until", None)
+    save_state(s)
+    log(f"wrote {path.relative_to(HERE).as_posix()} from the task list ({why})")
+    if notify.ready(cfg):
+        body = (phone_text(phone) if cfg.get("followups_details", True) else
                 f"Your follow-up brief is ready: workspace/followups/{path.name}")
         ok = notify.send(f"Follow-ups {today}", body, tags="clipboard", cfg=cfg)
         log("phone notified" if ok else "phone notification failed (the brief is saved)")
@@ -382,7 +479,9 @@ def schedule(action, days=None):
 def status():
     cfg, s = notify.load(), state()
     days = cfg.get("followups_every_days")
-    print(f"Follow-up briefs: {'every ' + str(days) + ' day(s)' if days else 'off'}; phone notifications "
+    print(f"Follow-up briefs: {'every ' + str(days) + ' day(s)' if days else 'off'}, from "
+          f"{ {'tasks': 'your task list', 'both': 'your task list and what changed', 'changes': 'what changed'}[source(cfg)]}"
+          f"; phone notifications "
           f"{'on' if notify.ready(cfg) else 'off'}; last brief {s.get('last_ok_date') or 'never'}")
     schedule("status")
 

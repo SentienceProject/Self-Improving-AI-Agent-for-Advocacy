@@ -99,5 +99,69 @@ class TestDue(unittest.TestCase):
         self.assertTrue(any(r.endswith("my/notify.json)") for r in p["deny"]))
 
 
+
+class TestFromTasks(unittest.TestCase):
+    """"followups_source": "tasks": the brief comes from the task list, with no model run."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+        self.old = followups.tasklist.DEFAULT_DIR
+        followups.tasklist.DEFAULT_DIR = self.d / "mine"
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            t = followups.tasklist.main
+            t(["--dir", str(self.d / "mine"), "add", "Reply to Ana", "--due", "2026-12-11"])
+            t(["--dir", str(self.d / "mine"), "add", "See https://example.org/x and mail a@example.com"])
+            t(["--dir", str(self.d / "maint"), "add", "Rotate keys", "--due", "2026-12-12"])
+            t(["--dir", str(self.d / "maint"), "add", "Whenever"])
+
+    def tearDown(self):
+        followups.tasklist.DEFAULT_DIR = self.old
+        self.tmp.cleanup()
+
+    def test_source_setting(self):
+        self.assertEqual(followups.source({}), "both")
+        self.assertEqual(followups.source({"followups_source": "Tasks"}), "tasks")
+        self.assertEqual(followups.source({"followups_source": "nonsense"}), "both")
+
+    def test_brief_lists_deadlines_first_and_other_lists(self):
+        from datetime import date
+        brief, phone = followups.tasks_brief({"followups_more_tasks": {"Maintainer": str(self.d / "maint")}},
+                                             date(2026, 12, 10))
+        self.assertIn("## Your tasks (2 open)", brief)
+        self.assertLess(brief.index("Reply to Ana"), brief.index("See https"))
+        self.assertIn("due tomorrow", brief)
+        self.assertIn("Maintainer: 2 open, 1 due within a week", brief)
+        self.assertTrue(phone.startswith("- T1 Reply to Ana"))
+        safe = followups.phone_text(phone)
+        self.assertNotIn("example.org", safe)
+        self.assertNotIn("a@example.com", safe)
+
+    def test_a_list_missing_here_is_left_out(self):
+        from datetime import date
+        brief, _ = followups.tasks_brief({"followups_more_tasks": {"Elsewhere": str(self.d / "nowhere")}},
+                                         date(2026, 12, 10))
+        self.assertNotIn("Elsewhere", brief)
+
+    def test_long_lists_end_with_a_count_not_a_cut(self):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            for i in range(30):
+                followups.tasklist.main(["--dir", str(self.d / "mine"), "add", f"A fairly long task title number {i}"])
+        _, phone = followups.tasks_brief({"followups_more_tasks": {"Maintainer": str(self.d / "maint")}})
+        self.assertLessEqual(len(followups.phone_text(phone)), followups.PHONE_MAX)
+        self.assertIn("Maintainer: 2 open", phone)
+        self.assertRegex(phone.splitlines()[-1], r"^- and \d+ more \(see the brief\)$")
+
+    def test_no_model_is_needed(self):
+        followups.claude_bin = lambda: self.fail("the tasks brief shouldn't look for claude")
+        brief, _ = followups.tasks_brief({})
+        self.assertIn("Reply to Ana", brief)
+
+
 if __name__ == "__main__":
     unittest.main()

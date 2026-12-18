@@ -441,8 +441,21 @@ def setup_notifications():
         days = int(d) if d.isdigit() and int(d) >= 1 else None
         if days is None:
             print("  Please type a whole number of days, like 1 or 7.")
+    print("  What should each follow-up be based on?\n"
+          "    1. Your task list only: what sessions left for you to do (workspace/tasks/current.md). Free, no Claude run.\n"
+          "    2. Your task list, plus a look at what changed in the workspace: a short read-only Claude run (capped "
+          "at $0.50).")
+    src = None
+    while src is None:
+        c = ask("  1 or 2? [2]", "2").strip()
+        src = {"1": "tasks", "2": "both"}.get(c)
+        if src is None:
+            print("  Please type 1 or 2.")
     cfg = notify.setup(days)
-    print(f"  Follow-ups every {days} day(s). Each one is a short read-only Claude run (capped at $0.50).")
+    cfg["followups_source"] = src
+    notify.save(cfg)
+    print(f"  Follow-ups every {days} day(s), from " + ("your task list (free)." if src == "tasks" else
+          "your task list and what changed (a short read-only Claude run, capped at $0.50)."))
     print(notify.instructions(cfg))
     ask("  Press Enter once you've subscribed, and I'll send a test.")
     print("  test sent: check your phone" if notify.send("Welfare workspace", "Notifications work. Follow-ups "
