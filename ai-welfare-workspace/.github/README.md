@@ -44,8 +44,9 @@ Stuck on a step, or want outside models (Gemini, Groq, OpenRouter, ChatGPT) to c
   Your own files are never touched.
 - To give Claude files (a chat-history export, PDFs, notes), attach them with the button by the message box.
 
-Some things only work on your own computer: hardened mode, scheduled runs (tech watch, follow-ups) and semantic
-search of your paper collection. [What's different in the cloud](https://github.com/SentienceProject/Self-Improving-AI-Agent-for-Advocacy-Cloud/blob/main/README.md#using-it-from-claudeai-no-computer-setup).
+Some things only work on your own computer: hardened mode, tech watch, the backlog and semantic search of your
+paper collection. Follow-up briefs can run as a scheduled task here, and if you also use the workspace on a
+computer, `scripts/cloud_sync.py` keeps the two in step. [What's different in the cloud](https://github.com/SentienceProject/Self-Improving-AI-Agent-for-Advocacy-Cloud/blob/main/README.md#using-it-from-claudeai-no-computer-setup).
 
 ## More
 

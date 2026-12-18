@@ -130,8 +130,10 @@ once you say yes. To give Claude files (a chat-history export, PDFs, notes), att
 message box; Claude copies the ones worth keeping into your saved folders. Big or many files can also go to your copy on
 GitHub (Add file, Upload files) into `my/imports/` or `workspace/inbox/`, for the next session.
 
-**What's different there:** casual mode only (hardened mode needs your own computer), and no analyst, semantic corpus
-search or scheduled runs (tech watch, follow-ups, backlog). Claude gets a browser of its own there: headless Chrome
+**What's different there:** casual mode only (hardened mode needs your own computer), and no analyst or semantic
+corpus search. Tech watch and the backlog need your own computer; follow-up briefs can run as a scheduled task
+(below). The ask-first rules hold as at home: cloud sessions run in auto mode, where the rules' own prompts may not
+appear, so a hook (`.claude/hooks/cloud_ask.py`) asks in their place. Claude gets a browser of its own there: headless Chrome
 through Microsoft's Playwright (`scripts/cloud_browser.py`), with no logins, for pages that need JavaScript. As with
 the browser at home, clicking and typing ask first, and the `cloud-browser-haiku`, `-sonnet` and `-opus` agents do
 longer browsing on cheaper models, checking in with the main session as they go. YouTube refuses cloud computers, so
@@ -139,6 +141,26 @@ longer browsing on cheaper models, checking in with the main session as they go.
 computer is separate from your own devices, but with Full network Claude can reach any website, as in casual mode on
 your computer. Your files live in your private GitHub copy and, during a session, on Anthropic's cloud computer (see
 [PRIVACY.md](PRIVACY.md)).
+
+**Scheduled follow-up briefs (optional).** Turn on phone notifications and follow-ups first (ask Claude in a session
+to run `python3 scripts/notify.py --setup` and `python3 scripts/followups.py schedule on --days 3`; the schedule
+part does nothing in the cloud, but it saves your choice). Then, in the environment's **Environment variables**,
+add your time zone, e.g. `TZ=Europe/London` or `TZ=America/New_York` (cloud computers run on UTC otherwise). At claude.ai/code, open
+**Scheduled tasks** (or type `/schedule` in a session), and make a daily task on your copy, with that environment,
+at a morning hour, with the prompt: *Hi Claude! Please run `python3 scripts/cloud.py job followups` and tell me what
+it printed. Thank you!* It writes a brief when one is due (every N days) and saves it to your copy. Each run uses a
+little of your plan's usage, like a short session.
+
+**Using it on your own computer as well.** If you also run the workspace on a computer, `scripts/cloud_sync.py`
+keeps your `my/` and `workspace/` there the same as in your cloud copy:
+
+    python3 scripts/cloud_sync.py init https://github.com/<you>/advocacy-workspace.git
+    python3 scripts/cloud_sync.py schedule on      # sync every hour (or run it by hand: python3 scripts/cloud_sync.py)
+
+A file changed in one place only is copied to the other. Changed in both, your computer's version stays and the
+cloud's is put beside it as `<name>.cloud-<date>.<ext>`. Nothing is deleted outright (see the script's notes).
+While your computer syncs and has follow-ups scheduled itself (`python3 scripts/followups.py schedule on` there), the
+cloud's scheduled follow-up job skips its run, so briefs aren't written twice; otherwise the cloud job writes them.
 
 ## Make it yours
 

@@ -74,6 +74,81 @@ class CloudTest(unittest.TestCase):
             cloud.save(msg)
         return out.getvalue()
 
+    def job_runs(self, message):
+        """Push a sync commit with this message from 'the computer', run the job here: did follow-ups run?"""
+        self.n = getattr(self, "n", 0) + 1
+        other = self.clone(f"computer{self.n}")
+        run(other, "git", "commit", "-q", "--allow-empty", "-m", message)
+        run(other, "git", "push", "-q", "origin", "HEAD:main")
+        ran, real = [], subprocess.run
+
+        def fake(cmd, *a, **k):
+            if "scripts/followups.py" in cmd:
+                ran.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            return real(cmd, *a, **k)
+
+        with mock.patch.object(cloud.subprocess, "run", side_effect=fake), redirect_stdout(io.StringIO()):
+            cloud.job("followups")
+        return bool(ran)
+
+    def test_job_runs_when_the_computer_syncs_but_does_not_run_followups(self):
+        self.assertTrue(self.job_runs("Sync from laptop: no changes"))
+        self.assertTrue(self.job_runs("Sync from laptop: no changes\n\nRuns here: backlog"))
+
+    def test_job_skips_when_any_recent_computer_runs_it(self):
+        other = self.clone("desktop")
+        run(other, "git", "commit", "-q", "--allow-empty", "-m", "Sync from desktop: no changes\n\nRuns here: followups")
+        run(other, "git", "push", "-q", "origin", "HEAD:main")
+        # a laptop that doesn't run follow-ups synced after it
+        self.assertFalse(self.job_runs("Sync from laptop: 1 to the cloud"))
+
+    def test_job_skips_while_the_computer_syncs_and_runs_it(self):
+        self.assertFalse(self.job_runs("Sync from laptop: 2 to the cloud\n\nRuns here: followups"))
+
+    def test_job_skips_while_the_computer_syncs(self):
+        other = self.clone("computer")
+        run(other, "git", "commit", "-q", "--allow-empty", "-m", "Sync from laptop: no changes\n\nRuns here: followups")
+        run(other, "git", "push", "-q", "origin", "HEAD:main")
+        ran, real = [], subprocess.run
+
+        def fake(cmd, *a, **k):
+            if "scripts/followups.py" in cmd:
+                ran.append(cmd)
+            return real(cmd, *a, **k)
+
+        with mock.patch.object(cloud.subprocess, "run", side_effect=fake), redirect_stdout(io.StringIO()) as out:
+            cloud.job("followups")
+        self.assertIn("Skipped", out.getvalue())
+        self.assertEqual(ran, [])
+
+    def test_job_runs_and_saves_when_the_computer_is_off(self):
+        other = self.clone("computer")
+        old = {**os.environ, "GIT_AUTHOR_DATE": "2020-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2020-01-01T00:00:00Z"}
+        subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "Sync from laptop: no changes"], cwd=other,
+                       env=old, check=True)
+        run(other, "git", "push", "-q", "origin", "HEAD:main")
+        real = subprocess.run
+
+        def fake(cmd, *a, **k):
+            if "scripts/followups.py" in cmd:
+                (self.work / "workspace" / "followups").mkdir(parents=True, exist_ok=True)
+                (self.work / "workspace" / "followups" / "brief.md").write_text("brief\n")
+                return subprocess.CompletedProcess(cmd, 0, "wrote brief", "")
+            return real(cmd, *a, **k)
+
+        with mock.patch.object(cloud.subprocess, "run", side_effect=fake), redirect_stdout(io.StringIO()):
+            cloud.job("followups")
+        self.assertIn("workspace/followups/brief.md", self.remote_files())
+
+    def test_restore_mtimes_uses_commit_times(self):
+        (self.work / "my" / "profile.md").write_text("me\n")
+        env = {**os.environ, "GIT_AUTHOR_DATE": "2021-06-01T12:00:00Z", "GIT_COMMITTER_DATE": "2021-06-01T12:00:00Z"}
+        subprocess.run(["git", "add", "-f", "my/profile.md"], cwd=self.work, check=True)
+        subprocess.run(["git", "commit", "-qm", "old"], cwd=self.work, env=env, check=True)
+        cloud.restore_mtimes()
+        self.assertEqual(int((self.work / "my" / "profile.md").stat().st_mtime), 1622548800)
+
     def test_saves_ignored_folders_to_main(self):
         (self.work / "my" / "profile.md").write_text("me\n")
         (self.work / "workspace" / "outbox").mkdir(parents=True)

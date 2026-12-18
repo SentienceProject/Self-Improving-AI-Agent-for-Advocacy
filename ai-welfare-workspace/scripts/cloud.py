@@ -6,6 +6,9 @@
     python3 scripts/cloud.py update [--check]        bring in the maintainer's updates, then save
     python3 scripts/cloud.py start                   the session-start hook runs this; it re-applies the
                                                      workspace's ask-first rules and prints notes for the session
+    python3 scripts/cloud.py job followups           for a scheduled task (routine) at claude.ai/code: run the
+                                                     follow-up brief's check, then save (README,
+                                                     "Scheduled follow-up briefs")
 
 A cloud session runs on a fresh computer that is thrown away later: only what is pushed to your GitHub repository
 survives. On a computer of your own, my/ and workspace/ stay off GitHub (.gitignore). In the cloud, `save` adds them
@@ -22,6 +25,7 @@ there, and from then on the two histories are joined like any other.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -339,6 +343,63 @@ def start():
     return lines
 
 
+JOBS = {"followups": ["scripts/followups.py", "run", "--scheduled"]}
+COMPUTER_ON_HOURS = 4    # a "Sync from" commit (scripts/cloud_sync.py on your computer) this recent: it's on
+
+
+def computer_on(job, hours=COMPUTER_ON_HOURS):
+    """The time of the newest recent sync from a computer of yours that says it runs this job itself (its "Runs
+    here:" line); None otherwise, and the job runs here. Each computer records its own syncs, so with two computers
+    one that doesn't run the job can't hide one that does."""
+    since = int(time.time()) - hours * 3600
+    fmt = ("log", f"--since=@{since}", "--format=%ct%x00%B%x01", "--grep", "^Sync from ")
+    out = git(*fmt, "origin/main").stdout or git(*fmt).stdout
+    for entry in out.split("\x01"):
+        t, _, body = entry.strip().partition("\0")
+        if not t.isdigit() or int(t) < since:
+            continue
+        runs = re.search(r"^Runs here:(.*)$", body, re.M)
+        if runs and job in re.split(r"[\s,]+", runs.group(1)):
+            return int(t)
+    return None
+
+
+def restore_mtimes():
+    """Give each file in my/ and workspace/ the time of the last commit that changed it. A fresh clone stamps every
+    file with the clone's time, and the follow-up brief looks at what changed since the last brief."""
+    seen, when = set(), None
+    out = git("-c", "core.quotepath=off", "log", "--format=@%ct", "--name-only", "--", *SAVED, timeout=120).stdout
+    for line in out.splitlines():
+        if line.startswith("@"):
+            when = int(line[1:])
+        elif line and line not in seen and when:
+            seen.add(line)
+            try:
+                os.utime(ROOT / line, (when, when))
+            except OSError:
+                pass
+
+
+def job(name):
+    refuse_unless_cloud("job")
+    if name not in JOBS:
+        sys.exit(f"unknown job {name!r}; jobs: {', '.join(JOBS)}")
+    git("fetch", "-q", "origin", "main", timeout=120)
+    on = computer_on(name)
+    if on:
+        print(f"Skipped: your computer synced {int((time.time() - on) / 60)} minutes ago, so its own scheduler runs "
+              f"{name} (scripts/cloud_sync.py).")
+        return
+    if not os.environ.get("TZ"):
+        print("Note: no TZ set in this environment's variables, so times are UTC (README, 'Scheduled follow-up "
+              "briefs').")
+    restore_mtimes()
+    r = subprocess.run([sys.executable, *JOBS[name]], cwd=ROOT, capture_output=True, text=True, timeout=3000,
+                       stdin=subprocess.DEVNULL)
+    print((r.stdout + r.stderr).strip() or f"{name}: nothing due")
+    save(f"scheduled {name}")
+
+
 def main(a):
     cmd = a[0] if a else "status"
     if cmd == "save":
@@ -349,6 +410,8 @@ def main(a):
         update("--check" in a)
     elif cmd == "start":
         print("\n".join(start()))
+    elif cmd == "job" and len(a) > 1:
+        job(a[1])
     else:
         sys.exit(__doc__)
 

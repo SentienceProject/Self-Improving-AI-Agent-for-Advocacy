@@ -382,6 +382,14 @@ def run_from_tasks(cfg, s, today, why):
     return 0
 
 
+def can_run(cfg=None):
+    """Briefs can be written here: they're on, phone notifications work, and the `claude` command is here unless
+    they're built from the task list alone."""
+    cfg = cfg or notify.load()
+    return bool(setting(cfg, "followups_every_days", 0, 1, 365)) and notify.ready(cfg) \
+        and (source(cfg) == "tasks" or bool(claude_bin()))
+
+
 def unique(p):
     """p, or p with -2, -3... if it exists, so a second brief the same day doesn't replace the first."""
     n = 2
@@ -441,8 +449,10 @@ def schedule(action, days=None):
         name = f"followups-{KEY}"
         if action == "on":
             runner = OUT / ".scheduled-run.cmd"   # keeps schtasks' /TR short and free of nested quotes
-            runner.write_text(f'@echo off\r\ncd /d "{HERE}"\r\n"{py}" "{HERE / "scripts" / "followups.py"}" run '
-                              f'--scheduled > NUL 2>> "{SCHED_LOG}"\r\n', encoding="utf-8")
+            from scheduler import CMD_HEAD, cmd_quote     # UTF-8 paths and % signs (scheduler.py's notes)
+            runner.write_text(f"{CMD_HEAD}cd /d {cmd_quote(HERE)}\r\n{cmd_quote(py)} "
+                              f"{cmd_quote(HERE / 'scripts' / 'followups.py')} run --scheduled > NUL 2>> "
+                              f"{cmd_quote(SCHED_LOG)}\r\n", encoding="utf-8")
             r = subprocess.run(["schtasks", "/Create", "/F", "/SC", "HOURLY", "/TN", name, "/TR", f'"{runner}"'],
                                capture_output=True, text=True)
             print(f"Follow-ups: checked hourly with Task Scheduler ({name})." if r.returncode == 0
@@ -496,6 +506,8 @@ def main(a):
     if a[:1] == ["status"]:
         status()
         return 0
+    if a[:1] == ["can-run"]:          # for scripts/cloud_sync.py: could a brief be written on this computer?
+        return 0 if can_run() else 1
     print(__doc__)
     return 2
 

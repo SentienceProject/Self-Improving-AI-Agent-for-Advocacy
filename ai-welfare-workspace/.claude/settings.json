@@ -95,6 +95,15 @@
             "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/browser_guard.py\""
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/cloud_ask.py\""
+          }
+        ]
       }
     ]
   }

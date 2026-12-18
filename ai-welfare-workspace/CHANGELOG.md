@@ -38,6 +38,18 @@ number means something you set up may need redoing, and the entry says what.
   day. A workspace set up that way updates through the plugin: `scripts/update.py` and the session-start update
   check leave it (and any git repository around it) alone. It's now the main way to start: the main README walks
   through it in the Claude app, button by button, with pictures, and the terminal installers are the alternative.
+- **Ask-first rules in cloud sessions.** claude.ai/code runs sessions in auto mode, where the permission rules' own
+  "ask" may not prompt (a pip install went through in testing). A new hook, `.claude/hooks/cloud_ask.py`, asks in
+  their place there: sending and posting, `git push`, installs, edits to the instructions, `my/` and the scripts, and
+  reading key files (with Grep and Glob too). It also catches the usual other ways of writing a command (`git -C x
+  push`, `bash -c '...'`, `python3 -m pip`). On your own computer it does nothing.
+- **Computer and cloud together.** `scripts/cloud_sync.py` keeps `my/` and `workspace/` on your computer in step
+  with your private cloud copy (`init <URL>` once, then `schedule on` for hourly). It copies what changed on one side,
+  keeps both versions when a file changed in both, never deletes outright, and touches nothing outside those two
+  folders. `scripts/scheduler.py` holds the hourly-scheduling code it uses.
+- **Scheduled follow-up briefs in the cloud.** `python3 scripts/cloud.py job followups` is for a claude.ai/code
+  scheduled task (README, "Scheduled follow-up briefs"). It skips while your computer syncs and runs follow-ups
+  itself, so briefs aren't written twice, and gives files their last commit's time first, so the brief sees what really changed.
 - **Paper search by meaning.** `scripts/search_papers.py --source openalex-sem` searches OpenAlex by meaning
   rather than keywords, so `/add-papers` also finds papers that use other words for the topic ("model welfare",
   "digital minds", "moral patiency"). Paste a key paper's abstract as the query (up to 2,000 characters) to find

@@ -146,6 +146,17 @@ class TestFromTasks(unittest.TestCase):
                                          date(2026, 12, 10))
         self.assertNotIn("Elsewhere", brief)
 
+    def test_can_run_needs_notifications_and_claude_unless_tasks_only(self):
+        from unittest import mock
+        on = {"followups_every_days": 3}
+        with mock.patch.object(followups.notify, "ready", lambda cfg: True), \
+                mock.patch.object(followups, "claude_bin", lambda: None):
+            self.assertFalse(followups.can_run(on))
+            self.assertTrue(followups.can_run({**on, "followups_source": "tasks"}))
+            self.assertFalse(followups.can_run({"followups_source": "tasks"}))
+        with mock.patch.object(followups.notify, "ready", lambda cfg: False):
+            self.assertFalse(followups.can_run({**on, "followups_source": "tasks"}))
+
     def test_long_lists_end_with_a_count_not_a_cut(self):
         import contextlib
         import io
